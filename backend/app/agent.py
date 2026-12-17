@@ -281,22 +281,25 @@ class GeminiReasoner:
     def __init__(self, api_key: str, model: str, fallback_model: str | None = None) -> None:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        def chat(name: str, timeout: int, **extra: Any) -> Any:
+        def chat(name: str, timeout: int, retries: int, **extra: Any) -> Any:
             llm = ChatGoogleGenerativeAI(
                 model=name,
                 google_api_key=api_key,
                 temperature=0.1,
-                max_retries=0,
+                max_retries=retries,
                 timeout=timeout,
                 **extra,
             )
             return llm.with_structured_output(Analysis)
 
-        # A fast model answers first; a larger one with low thinking is tried if it fails,
-        # and only if both fail does the caller fall back to the playbook.
-        self._models = [(model, chat(model, 20))]
+        # A fast model answers first, retried twice because Google's "high demand" errors
+        # pass within seconds. A larger model with low thinking is tried next, and only if
+        # both fail does the caller fall back to the playbook.
+        self._models = [(model, chat(model, 15, retries=2))]
         if fallback_model:
-            self._models.append((fallback_model, chat(fallback_model, 25, reasoning_effort="low")))
+            self._models.append(
+                (fallback_model, chat(fallback_model, 25, retries=0, reasoning_effort="low"))
+            )
 
     def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
         payload = json.dumps({"case": case, "context": context}, default=str, indent=2)
