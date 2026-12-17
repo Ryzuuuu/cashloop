@@ -12,6 +12,7 @@ const PAD = 20;
 // Activities whose average positions are closer than this share a column: they
 // happen at about the same point in the flow (for example invoicing and delivery).
 const SAME_STEP = 0.75;
+const RARE_SHARE = 0.05; // paths taken by fewer orders than this are drawn as side flows
 
 export default function ProcessPage() {
   const { data, error, reload } = useApi("/api/process");
@@ -50,7 +51,7 @@ export default function ProcessPage() {
 
       <Card
         title="As-is process map"
-        hint="line width = volume · label = median wait"
+        hint={`line width = volume · label = orders · median wait · dashed = under ${RARE_SHARE * 100}% of orders`}
         className="mt-4"
       >
         <ProcessMap data={data} />
@@ -162,16 +163,23 @@ function boxEdge([ax, ay], [bx, by]) {
   return [ax + dx * t, ay + dy * t];
 }
 
-const LABEL_CHAR_W = 6.2; // average width of an 11px label character
-const LABEL_H = 13;
+const LABEL_CHAR_W = 6.8; // average width of an 11px label character, with a little air
+const LABEL_H = 16;
 
 const overlaps = (a, b) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+// Point at t (0..1) on a quadratic curve.
+const along = (c, t) => [
+  (1 - t) ** 2 * c.x1 + 2 * (1 - t) * t * c.cx + t ** 2 * c.x2,
+  (1 - t) ** 2 * c.y1 + 2 * (1 - t) * t * c.cy + t ** 2 * c.y2,
+];
+
 /**
- * Curve and label position for every edge. Busy edges are placed first; a label
- * that would cover another label or a box slides along its curve, then to the
- * other side of it, until it finds a free spot.
+ * Curve and label position for every edge. Curves are drawn first; then each
+ * label, busiest edge first, takes the first spot beside its own line that covers
+ * no box, no other label and no other line. If every spot touches a line, it takes
+ * the one touching the least.
  */
 function placeEdges(edges, pos, maxCases) {
   const boxes = Object.values(pos).map(([x, y]) => ({
@@ -180,8 +188,8 @@ function placeEdges(edges, pos, maxCases) {
     top: y - BOX_H / 2,
     bottom: y + BOX_H / 2,
   }));
-  const taken = [];
-  return [...edges]
+  const pairs = new Set(edges.map((e) => `${e.source}>${e.target}`));
+  const curves = [...edges]
     .sort((p, q) => q.cases - p.cases)
     .filter((e) => pos[e.source] && pos[e.target])
     .map((e) => {
@@ -189,39 +197,67 @@ function placeEdges(edges, pos, maxCases) {
       const b = pos[e.target];
       const [x1, y1] = boxEdge(a, b);
       const [x2, y2] = boxEdge(b, a);
-      // Bend each edge to its left so opposite directions never overlap, and bend
-      // long edges more so they arc over the boxes they skip.
+      // Neighbouring steps get a straight line. Curve only when needed: a two-way
+      // pair bends apart so the lines don't sit on top of each other, and a long
+      // edge arcs over the boxes it skips.
       const len = Math.hypot(x2 - x1, y2 - y1) || 1;
       const nx = (y1 - y2) / len;
       const ny = (x2 - x1) / len;
-      const bend = 22 + len * 0.12;
+      const twoWay = pairs.has(`${e.target}>${e.source}`);
+      const skips = len > COL_GAP;
+      const bend = (twoWay ? 22 : 0) + (skips ? len * 0.12 : 0);
       const cx = (x1 + x2) / 2 + nx * bend;
       const cy = (y1 + y2) / 2 + ny * bend;
       const width = 1 + (e.cases / maxCases) * 7;
-      const text = `${e.cases} · ${duration(e.median_hours)}`;
-      const w = text.length * LABEL_CHAR_W;
-      const base = width / 2 + 9;
-      let best = null;
-      search: for (const lift of [base, -base, base + 14, -base - 14]) {
-        for (const t of [0.5, 0.38, 0.62, 0.28, 0.72]) {
-          const px = (1 - t) ** 2 * x1 + 2 * (1 - t) * t * cx + t ** 2 * x2 + nx * lift;
-          const py = (1 - t) ** 2 * y1 + 2 * (1 - t) * t * cy + t ** 2 * y2 + ny * lift;
-          const rect = {
-            left: px - w / 2,
-            right: px + w / 2,
-            top: py - LABEL_H / 2,
-            bottom: py + LABEL_H / 2,
-          };
-          best ??= { px, py, rect };
-          if (![...taken, ...boxes].some((r) => overlaps(r, rect))) {
-            best = { px, py, rect };
-            break search;
-          }
-        }
-      }
-      taken.push(best.rect);
-      return { e, x1, y1, cx, cy, x2, y2, width, lx: best.px, ly: best.py };
+      return { e, x1, y1, cx, cy, x2, y2, nx, ny, width };
     });
+  const samples = curves.map((c) =>
+    Array.from({ length: 41 }, (_, i) => along(c, i / 40)).map(([x, y]) => ({
+      x,
+      y,
+      pad: c.width / 2,
+    })),
+  );
+  const taken = [];
+  return curves.map((c, k) => {
+    const w = `${c.e.cases} · ${duration(c.e.median_hours)}`.length * LABEL_CHAR_W;
+    // Clear the line by half the label's extent across it: its half-width beside a
+    // vertical line, its half-height beside a horizontal one.
+    const base = c.width / 2 + 3 + Math.abs(c.nx) * (w / 2) + Math.abs(c.ny) * (LABEL_H / 2);
+    let best = null;
+    for (const lift of [base, -base, base + 14, -base - 14]) {
+      for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]) {
+        const [mx, my] = along(c, t);
+        const px = mx + c.nx * lift;
+        const py = my + c.ny * lift;
+        const rect = {
+          left: px - w / 2,
+          right: px + w / 2,
+          top: py - LABEL_H / 2,
+          bottom: py + LABEL_H / 2,
+        };
+        if ([...taken, ...boxes].some((r) => overlaps(r, rect))) continue;
+        const crossings = samples
+          .filter((_, j) => j !== k)
+          .flat()
+          .filter(
+            (p) =>
+              p.x > rect.left - p.pad &&
+              p.x < rect.right + p.pad &&
+              p.y > rect.top - p.pad &&
+              p.y < rect.bottom + p.pad,
+          ).length;
+        if (!best || crossings < best.crossings) best = { px, py, rect, crossings };
+        if (crossings === 0) break;
+      }
+      if (best?.crossings === 0) break;
+    }
+    if (!best) {
+      const [mx, my] = along(c, 0.5);
+      best = { px: mx + c.nx * base, py: my + c.ny * base };
+    } else taken.push(best.rect);
+    return { ...c, lx: best.px, ly: best.py };
+  });
 }
 
 /**
@@ -283,6 +319,8 @@ function ProcessMap({ data }) {
   const isBottleneck = (e) =>
     data.bottleneck && e.source === data.bottleneck.source && e.target === data.bottleneck.target;
 
+  // Paths taken by under 5% of orders are side flows: drawn dashed and lighter.
+  const isRare = (e) => e.cases < data.cases * RARE_SHARE;
   const geometry = placeEdges(edges, pos, maxCases);
 
   return (
@@ -311,36 +349,42 @@ function ProcessMap({ data }) {
           ))}
         </defs>
 
-        {geometry.map(({ e, x1, y1, cx, cy, x2, y2, width, lx, ly }) => {
+        {geometry.map(({ e, x1, y1, cx, cy, x2, y2, width }) => {
           const color = isBottleneck(e) ? "#ff5c35" : "#8c8378";
           return (
-            <g key={`${e.source}-${e.target}`}>
+            <path
+              key={`${e.source}-${e.target}`}
+              d={`M${x1},${y1} Q${cx},${cy} ${x2},${y2}`}
+              fill="none"
+              stroke={color}
+              strokeOpacity={isBottleneck(e) ? 0.9 : isRare(e) ? 0.4 : 0.6}
+              strokeWidth={width}
+              strokeDasharray={isRare(e) ? "4 4" : undefined}
+              markerEnd={`url(#arrow-${color.slice(1)})`}
+            >
               <title>
                 {e.source} → {e.target}: {e.cases} orders, median {duration(e.median_hours)},
                 slowest 10% over {duration(e.p90_hours)}
               </title>
-              <path
-                d={`M${x1},${y1} Q${cx},${cy} ${x2},${y2}`}
-                fill="none"
-                stroke={color}
-                strokeOpacity={isBottleneck(e) ? 0.9 : 0.55}
-                strokeWidth={width}
-                markerEnd={`url(#arrow-${color.slice(1)})`}
-              />
-              <text
-                x={lx}
-                y={ly + 4}
-                textAnchor="middle"
-                className="fill-[#5c544b] text-[11px]"
-                paintOrder="stroke"
-                stroke="#fbf8f2"
-                strokeWidth={4}
-              >
-                {e.cases} · {duration(e.median_hours)}
-              </text>
-            </g>
+            </path>
           );
         })}
+
+        {/* Labels after every line, so no line is ever drawn across a label. */}
+        {geometry.map(({ e, lx, ly }) => (
+          <text
+            key={`${e.source}-${e.target}-label`}
+            x={lx}
+            y={ly + 4}
+            textAnchor="middle"
+            className={`text-[11px] ${isRare(e) ? "fill-[#9a9186]" : "fill-[#5c544b]"}`}
+            paintOrder="stroke"
+            stroke="#fbf8f2"
+            strokeWidth={4}
+          >
+            {e.cases} · {duration(e.median_hours)}
+          </text>
+        ))}
 
         {data.nodes
           .filter((n) => pos[n.id])
