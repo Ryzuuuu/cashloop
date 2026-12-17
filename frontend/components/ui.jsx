@@ -119,39 +119,51 @@ export function Button({ children, onClick, variant = "primary", disabled, type 
   );
 }
 
+const TRACK =
+  "M4 49 C 17 49.5, 28 47.5, 36.5 38 C 45 28, 44.5 12.5, 33.5 12 C 22.5 11.5, 19.5 25.5, 27 34 C 35 43, 47 48.5, 60 47.5";
+
 // The Cashloop mark: a loop-the-loop track with a coin flying over the top.
+// While loading, the coin instead rides the track from one end, round the loop,
+// to the other, easing in and out like a car on a real loop.
 export function Logo({ size = 32, spin = false }) {
+  const coin = {
+    r: 5.6,
+    fill: "var(--color-accent)",
+    stroke: "var(--color-ink)",
+    strokeWidth: 2.2,
+  };
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      aria-hidden="true"
-      className={spin ? "animate-[spin_1.6s_linear_infinite]" : ""}
-    >
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <path
-        d="M4 49 C 17 49.5, 28 47.5, 36.5 38 C 45 28, 44.5 12.5, 33.5 12 C 22.5 11.5, 19.5 25.5, 27 34 C 35 43, 47 48.5, 60 47.5"
+        d={TRACK}
         fill="none"
         stroke="var(--color-ink)"
         strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle
-        cx="44.5"
-        cy="15.5"
-        r="5.6"
-        fill="var(--color-accent)"
-        stroke="var(--color-ink)"
-        strokeWidth="2.2"
-      />
-      {!spin && (
-        <path
-          d="M51.5 20.5 L55 23 M53.5 15.5 L57.5 16.5"
-          stroke="var(--color-ink)"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
+      {spin ? (
+        <circle {...coin}>
+          <animateMotion
+            path={TRACK}
+            dur="1.6s"
+            repeatCount="indefinite"
+            calcMode="spline"
+            keyPoints="0;1"
+            keyTimes="0;1"
+            keySplines="0.45 0 0.55 1"
+          />
+        </circle>
+      ) : (
+        <>
+          <circle cx="44.5" cy="15.5" {...coin} />
+          <path
+            d="M51.5 20.5 L55 23 M53.5 15.5 L57.5 16.5"
+            stroke="var(--color-ink)"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </>
       )}
     </svg>
   );
