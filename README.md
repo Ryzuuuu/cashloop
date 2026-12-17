@@ -36,7 +36,10 @@ catches them at the source and explains them.
 
 - **The model suggests, code decides.** The LLM never executes anything. Any action that moves money or
   blocks a customer, anything at or above the approval threshold, and any low-confidence answer goes to
-  a person. Tests prove the model cannot bypass this.
+  a person. So does any action outside the playbook for that control. Tests prove the model cannot
+  bypass this.
+- **Every decision is accountable.** Approvals and dismissals record a named person; a dismissal needs a
+  written reason. Detection re-runs are idempotent and resolved cases are never reopened.
 - **Works without an API key.** With no Gemini key, an analyst playbook with the same contract is used,
   and the system falls back to it automatically if the model fails.
 - **Money is exact.** Amounts are `Decimal`, never `float`. Property-based tests check that AR aging
@@ -88,6 +91,7 @@ npm run dev
 ```
 
 To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY` and install the extra: `pip install -e ".[gemini]"`.
+The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`.
 
 ## Tests
 
