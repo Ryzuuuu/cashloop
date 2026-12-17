@@ -342,20 +342,18 @@ def process_mermaid(process: dict[str, Any], min_share: float = 0.02) -> str:
     """As-is process map as a Mermaid flowchart, labelled with volume and median time."""
     cases = max(process["cases"], 1)
     lines = ["flowchart LR"]
+    kept = [e for e in process["edges"] if e["cases"] / cases >= min_share]
+    shown = {e["source"] for e in kept} | {e["target"] for e in kept}
     for node in process["nodes"]:
-        if node["cases"]:
+        if node["id"] in shown:
             lines.append(f'    {_IDS[node["id"]]}["{node["id"]}<br/>{node["cases"]} cases"]')
     bottleneck = process.get("bottleneck") or {}
-    link = 0
     styled = []
-    for e in process["edges"]:
-        if e["cases"] / cases < min_share:
-            continue
+    for link, e in enumerate(kept):
         label = f"{e['cases']} · {_days(e['median_hours'])}"
         lines.append(f'    {_IDS[e["source"]]} -->|"{label}"| {_IDS[e["target"]]}')
         if e["source"] == bottleneck.get("source") and e["target"] == bottleneck.get("target"):
             styled.append(link)
-        link += 1
     for idx in styled:
         lines.append(f"    linkStyle {idx} stroke:#dc2626,stroke-width:3px")
     lines.append("    classDef default fill:#f8fafc,stroke:#334155,color:#0f172a")
