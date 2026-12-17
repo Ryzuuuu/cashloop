@@ -177,9 +177,13 @@ def generate_dataset(seed: int, order_count: int, as_of: date) -> Dataset:
         bill_day = created_day if early else ship_day + timedelta(days=rng.randint(0, 2))
         if bill_day >= as_of:
             continue
+        issued_at = _at(bill_day, rng)
+        if not early:
+            # Billing runs after goods issue on the same day, never before it.
+            issued_at = max(issued_at, delivery.shipped_at + timedelta(hours=1))
         invoice = Invoice(
             id=f"INV-{inv_no}",
-            issued_at=_at(bill_day, rng),
+            issued_at=issued_at,
             due_date=bill_day + timedelta(days=customer.payment_terms_days),
         )
         inv_no += 1
