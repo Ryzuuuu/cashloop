@@ -51,6 +51,15 @@ catches them at the source and explains them.
 - **Requirements are code.** Each rule is registered with the business requirement it enforces, so the
   generated document can never drift from what the system checks.
 
+## Business analysis documents
+
+| Document | What it covers |
+|---|---|
+| [Business requirements](docs/BRD.md) | Problem, objectives, scope, stakeholders, as-is swimlane and to-be workflow, 18 functional requirements, KPI definitions |
+| [UAT script](docs/UAT.md) | 20 acceptance tests, each traced to a requirement and to the automated test that guards it |
+| [ERP mapping](docs/ERP_MAPPING.md) | Each table mapped to SAP S/4HANA SD and Finance objects, and where each control would read |
+| [Excel workbook](docs/cashloop_o2c_analytics.xlsx) | Formula-driven KPIs, AR aging, regional fulfillment and exceptions for all 600 orders |
+
 ## Architecture
 
 ```
@@ -93,7 +102,8 @@ npm run dev
 ```
 
 To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY`; without it the playbook reasoner runs.
-The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`.
+The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`. If Google reports it
+overloaded, `gemini-3.5-flash-lite` answers instead (`CASHLOOP_GEMINI_FALLBACK_MODEL`).
 
 ## Deployment
 
