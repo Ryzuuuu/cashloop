@@ -39,3 +39,20 @@ def load_ledger(session: Session, as_of: date) -> Ledger:
     )
     customers = {c.id: c for c in session.scalars(select(Customer))}
     return Ledger(orders=orders, customers=customers, as_of=as_of)
+
+
+def invoice_signature(inv: Invoice) -> tuple:
+    """Lines, quantities and prices of an invoice, used to spot duplicates."""
+    return tuple(sorted((line.sku, line.qty, line.unit_price) for line in inv.lines))
+
+
+def original_invoices(order: SalesOrder) -> list[Invoice]:
+    """Invoices on an order, minus later exact copies of an earlier one."""
+    seen: set[tuple] = set()
+    keep = []
+    for inv in order.invoices:
+        sig = invoice_signature(inv)
+        if sig not in seen:
+            seen.add(sig)
+            keep.append(inv)
+    return keep

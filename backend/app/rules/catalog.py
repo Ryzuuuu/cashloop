@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from decimal import Decimal
 
-from app.ledger import Ledger
+from app.ledger import Ledger, invoice_signature, original_invoices
 from app.models import Invoice, SalesOrder
 from app.money import ZERO, money
 from app.rules.engine import Finding, rule
@@ -24,22 +24,6 @@ CREDIT_MEMO_SLA_DAYS = 7
 
 def _fmt(amount: Decimal) -> str:
     return f"${money(amount):,.2f}"
-
-
-def _originals(order: SalesOrder) -> list[Invoice]:
-    """Invoices that are not a later copy of an earlier one on the same order."""
-    seen: set[tuple] = set()
-    keep = []
-    for inv in order.invoices:
-        sig = _signature(inv)
-        if sig not in seen:
-            seen.add(sig)
-            keep.append(inv)
-    return keep
-
-
-def _signature(inv: Invoice) -> tuple:
-    return tuple(sorted((line.sku, line.qty, money(line.unit_price)) for line in inv.lines))
 
 
 @rule(
@@ -58,7 +42,7 @@ def billed_qty_exceeds_delivered(ledger: Ledger) -> Iterator[Finding]:
         for d in order.deliveries:
             for dl in d.lines:
                 delivered[dl.sku] += dl.qty
-        for inv in _originals(order):
+        for inv in original_invoices(order):
             for line in inv.lines:
                 excess = line.qty - delivered.get(line.sku, 0)
                 if excess > 0:
@@ -96,7 +80,7 @@ def billed_qty_exceeds_delivered(ledger: Ledger) -> Iterator[Finding]:
 def price_variance(ledger: Ledger) -> Iterator[Finding]:
     for order in ledger.orders:
         agreed = {line.sku: line.unit_price for line in order.lines}
-        for inv in _originals(order):
+        for inv in original_invoices(order):
             for line in inv.lines:
                 po_price = agreed.get(line.sku)
                 if po_price is None or po_price == 0:
@@ -139,7 +123,7 @@ def duplicate_invoice(ledger: Ledger) -> Iterator[Finding]:
     for order in ledger.orders:
         first_by_sig: dict[tuple, Invoice] = {}
         for inv in order.invoices:
-            sig = _signature(inv)
+            sig = invoice_signature(inv)
             original = first_by_sig.get(sig)
             if original is None:
                 first_by_sig[sig] = inv
@@ -178,7 +162,7 @@ def invoice_before_goods_issue(ledger: Ledger) -> Iterator[Finding]:
         if not order.invoices:
             continue
         shipped = min((d.shipped_at for d in order.deliveries), default=None)
-        for inv in _originals(order):
+        for inv in original_invoices(order):
             if shipped is None or inv.issued_at.date() < shipped.date():
                 gap = (shipped - inv.issued_at).days if shipped else None
                 yield Finding(
@@ -248,7 +232,7 @@ def delivered_not_billed(ledger: Ledger) -> Iterator[Finding]:
 )
 def short_payment(ledger: Ledger) -> Iterator[Finding]:
     for order in ledger.orders:
-        for inv in _originals(order):
+        for inv in original_invoices(order):
             if not inv.payments:
                 continue
             gap = inv.amount - inv.paid
@@ -282,7 +266,7 @@ def short_payment(ledger: Ledger) -> Iterator[Finding]:
 )
 def overdue_receivable(ledger: Ledger) -> Iterator[Finding]:
     for order in ledger.orders:
-        for inv in _originals(order):
+        for inv in original_invoices(order):
             if inv.payments:
                 continue
             days = (ledger.as_of - inv.due_date).days
@@ -317,7 +301,7 @@ def credit_limit_breach(ledger: Ledger) -> Iterator[Finding]:
     latest: dict[str, SalesOrder] = {}
     for order in ledger.orders:
         latest[order.customer_id] = order
-        for inv in _originals(order):
+        for inv in original_invoices(order):
             exposure[order.customer_id] += inv.open_amount
     for cid, open_ar in exposure.items():
         customer = ledger.customers[cid]
