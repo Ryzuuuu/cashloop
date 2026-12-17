@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.agent import Reasoner, build_triage_graph
 from app.analytics import order_events
-from app.core import ZERO, money
+from app.core import ZERO, money, pct
 from app.models import AuditEvent, ExceptionCase, Ledger, SalesOrder, load_ledger, original_invoices
 from app.rules import REGISTRY, run_rules
 from app.seed import generate_dataset, load_dataset
 
 OPEN_STATUSES = ("open", "triaged")
+CLOSED_STATUSES = ["resolved", "dismissed", "auto_closed"]
 BILLING_ERROR_RULES = {"BILLED_QTY_EXCEEDS_DELIVERED", "PRICE_VARIANCE", "DUPLICATE_INVOICE"}
 SYSTEM = "cashloop-detector"
 
@@ -38,6 +39,10 @@ class SyncResult:
     updated: int
     auto_closed: int
     open_total: int
+
+
+def humanize_status(status: str) -> str:
+    return status.replace("_", " ")
 
 
 def _now() -> datetime:
@@ -91,10 +96,12 @@ def sync_cases(session: Session, ledger: Ledger) -> SyncResult:
             )
             created += 1
         elif case.status in OPEN_STATUSES:
-            case.severity = g.severity
-            case.title, case.detail, case.evidence = f.title, f.detail, f.evidence
-            case.financial_impact = money(f.financial_impact)
-            updated += 1
+            fresh = (g.severity, f.title, f.detail, f.evidence, money(f.financial_impact))
+            current = (case.severity, case.title, case.detail, case.evidence, case.financial_impact)
+            if fresh != current:
+                case.severity, case.title, case.detail, case.evidence = fresh[:4]
+                case.financial_impact = fresh[4]
+                updated += 1
 
     for key, case in existing.items():
         if key not in seen and case.status in OPEN_STATUSES:
@@ -156,7 +163,7 @@ def case_to_dict(case: ExceptionCase, with_audit: bool = False) -> dict[str, Any
 def get_case(session: Session, case_id: int) -> ExceptionCase:
     case = session.get(ExceptionCase, case_id, options=[selectinload(ExceptionCase.audit)])
     if case is None:
-        raise NotFound(f"case {case_id} not found")
+        raise NotFound(f"Case {case_id} does not exist.")
     return case
 
 
@@ -194,7 +201,7 @@ def build_context(session: Session, ledger: Ledger, case: ExceptionCase) -> dict
             "payment_terms_days": customer.payment_terms_days,
             "credit_limit": str(customer.credit_limit),
             "open_ar": str(money(open_ar)),
-            "utilisation": round(float(open_ar / customer.credit_limit * 100), 1),
+            "utilisation": pct(open_ar, customer.credit_limit),
         },
         "payer": {
             "avg_days_late": round(mean(lateness), 1) if lateness else None,
@@ -211,7 +218,7 @@ def triage_case(
 ) -> dict[str, Any]:
     case = get_case(session, case_id)
     if case.status not in OPEN_STATUSES:
-        raise Conflict(f"case {case_id} is {case.status}")
+        raise Conflict(f"Case {case_id} is already {humanize_status(case.status)}.")
     ledger = load_ledger(session, as_of)
     context = build_context(session, ledger, case)
     graph = build_triage_graph(reasoner, threshold)
@@ -248,9 +255,9 @@ def resolve_case(
 ) -> dict[str, Any]:
     case = get_case(session, case_id)
     if case.status not in OPEN_STATUSES:
-        raise Conflict(f"case {case_id} is already {case.status}")
+        raise Conflict(f"Case {case_id} is already {humanize_status(case.status)}.")
     if decision == "approve" and not case.triage:
-        raise Conflict("run triage before approving an action")
+        raise Conflict("Run triage before approving an action.")
     now = _now()
     case.status = "resolved" if decision == "approve" else "dismissed"
     case.resolved_at = now
@@ -287,7 +294,7 @@ def order_summary(order: SalesOrder) -> dict[str, Any]:
 def order_document_flow(ledger: Ledger, order_id: str) -> dict[str, Any]:
     order = next((o for o in ledger.orders if o.id == order_id), None)
     if order is None:
-        raise NotFound(f"order {order_id} not found")
+        raise NotFound(f"Order {order_id} does not exist.")
     docs: list[dict[str, Any]] = [
         {
             "type": "Sales order",

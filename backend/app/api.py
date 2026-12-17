@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ from app.agent import build_reasoner
 from app.analytics import build_brd, compute_kpis, customer_exposure, mine, monthly_trend
 from app.core import Base, Settings, get_settings, make_engine, make_session_factory
 from app.models import Customer, ExceptionCase, SalesOrder, load_ledger
-from app.rules import REGISTRY
+from app.rules import REGISTRY, SEVERITIES, SEVERITY_BANDS, STAGES
 
 router = APIRouter(prefix="/api")
 
@@ -41,8 +41,27 @@ SettingsDep = Annotated[Settings, Depends(current_settings)]
 
 class ResolveRequest(BaseModel):
     decision: Literal["approve", "dismiss"]
-    actor: str = Field(min_length=2, max_length=64)
+    actor: str = Field(max_length=64)
     note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("actor", "note", mode="before")
+    @classmethod
+    def strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def check(self):
+        if len(self.actor) < 2:
+            raise ValueError("actor must name a person (at least 2 characters)")
+        if self.decision == "dismiss" and not self.note:
+            raise ValueError("a note is required to dismiss a case")
+        return self
+
+
+def _like(q: str) -> str:
+    """A LIKE pattern that matches q literally, so % and _ are not wildcards."""
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 @router.get("/health")
@@ -68,18 +87,28 @@ def process(session: SessionDep, settings: SettingsDep) -> dict:
     return mine(load_ledger(session, settings.today()))
 
 
-@router.get("/rules")
-def rules() -> list[dict]:
-    return [
-        {
-            "code": r.code,
-            "name": r.name,
-            "stage": r.stage,
-            "requirement": r.requirement,
-            "rationale": r.rationale,
-        }
-        for r in REGISTRY.values()
-    ]
+@router.get("/meta")
+def meta(settings: SettingsDep, request: Request) -> dict:
+    """Everything the UI needs to build its filters and explain its policies."""
+    return {
+        "as_of": settings.today().isoformat(),
+        "reasoner": request.app.state.reasoner.name,
+        "approval_threshold": str(settings.approval_threshold),
+        "stages": list(STAGES),
+        "severities": list(SEVERITIES),
+        "severity_bands": [{"severity": s, "from": str(v)} for s, v in SEVERITY_BANDS],
+        "statuses": {"open": list(services.OPEN_STATUSES), "closed": services.CLOSED_STATUSES},
+        "rules": [
+            {
+                "code": r.code,
+                "name": r.name,
+                "stage": r.stage,
+                "requirement": r.requirement,
+                "rationale": r.rationale,
+            }
+            for r in REGISTRY.values()
+        ],
+    }
 
 
 @router.post("/detect")
@@ -87,16 +116,16 @@ def detect(session: SessionDep, settings: SettingsDep) -> dict:
     return asdict(services.sync_cases(session, load_ledger(session, settings.today())))
 
 
-SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 
 
 @router.get("/cases")
 def list_cases(
     session: SessionDep,
     status: Literal["open", "all", "closed"] = "open",
-    severity: str | None = None,
-    stage: str | None = None,
-    rule: str | None = None,
+    severity: Literal[SEVERITIES] | None = None,  # type: ignore[valid-type]
+    stage: Literal[STAGES] | None = None,  # type: ignore[valid-type]
+    rule: Literal[tuple(REGISTRY)] | None = None,  # type: ignore[valid-type]
     q: Annotated[str | None, Query(max_length=64)] = None,
     sort: Literal["impact", "severity", "recent"] = "impact",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -115,14 +144,19 @@ def list_cases(
         stmt = stmt.where(ExceptionCase.stage == stage)
     if rule:
         stmt = stmt.where(ExceptionCase.rule_code == rule)
-    if q:
-        like = f"%{q}%"
+    if q and q.strip():
+        like = _like(q.strip())
         stmt = stmt.where(
             or_(
-                ExceptionCase.order_id.ilike(like),
-                ExceptionCase.document_id.ilike(like),
-                ExceptionCase.title.ilike(like),
-                Customer.name.ilike(like),
+                *(
+                    col.ilike(like, escape="\\")
+                    for col in (
+                        ExceptionCase.order_id,
+                        ExceptionCase.document_id,
+                        ExceptionCase.title,
+                        Customer.name,
+                    )
+                )
             )
         )
     rows = session.execute(stmt).all()
@@ -186,8 +220,11 @@ def list_orders(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> list[dict]:
     stmt = select(SalesOrder, Customer.name).join(Customer)
-    if q:
-        stmt = stmt.where(or_(SalesOrder.id.ilike(f"%{q}%"), Customer.name.ilike(f"%{q}%")))
+    if q and q.strip():
+        like = _like(q.strip())
+        stmt = stmt.where(
+            or_(SalesOrder.id.ilike(like, escape="\\"), Customer.name.ilike(like, escape="\\"))
+        )
     stmt = stmt.order_by(SalesOrder.created_at.desc()).limit(limit)
     open_cases = dict(
         session.execute(

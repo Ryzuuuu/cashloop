@@ -19,6 +19,13 @@ from app.models import Invoice, Ledger, SalesOrder, invoice_signature, original_
 
 STAGES = ("Order", "Fulfilment", "Billing", "Collections", "Returns")
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+SEVERITIES = tuple(sorted(SEVERITY_ORDER, key=SEVERITY_ORDER.__getitem__, reverse=True))
+# Money at risk from which a finding reaches each grade; below the last band it is "low".
+SEVERITY_BANDS = (
+    ("critical", Decimal(250_000)),
+    ("high", Decimal(50_000)),
+    ("medium", Decimal(5_000)),
+)
 
 
 @dataclass(frozen=True)
@@ -63,14 +70,7 @@ def rule(code: str, *, name: str, stage: str, requirement: str, rationale: str):
 
 def severity_for(impact: Decimal, floor: str = "low") -> str:
     """Grade a finding by money at risk, never below the rule's floor."""
-    if impact >= 250_000:
-        grade = "critical"
-    elif impact >= 50_000:
-        grade = "high"
-    elif impact >= 5_000:
-        grade = "medium"
-    else:
-        grade = "low"
+    grade = next((name for name, floor_value in SEVERITY_BANDS if impact >= floor_value), "low")
     return max(grade, floor, key=SEVERITY_ORDER.__getitem__)
 
 

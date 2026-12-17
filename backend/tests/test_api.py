@@ -1,3 +1,6 @@
+import pytest
+
+
 def first_case(client, **params):
     items = client.get("/api/cases", params={"limit": 200, **params}).json()["items"]
     assert items
@@ -60,13 +63,17 @@ def test_cannot_approve_without_triage(client):
 def test_dismiss_and_no_double_resolution(client):
     case = first_case(client)
     url = f"/api/cases/{case['id']}/resolve"
-    assert client.post(url, json={"decision": "dismiss", "actor": "analyst"}).status_code == 200
-    assert client.post(url, json={"decision": "dismiss", "actor": "analyst"}).status_code == 409
+    body = {"decision": "dismiss", "actor": "analyst", "note": "Known timing difference"}
+    assert client.post(url, json=body).status_code == 200
+    assert client.post(url, json=body).status_code == 409
 
 
 def test_resolved_cases_are_not_reopened_by_detection(client):
     case = first_case(client)
-    client.post(f"/api/cases/{case['id']}/resolve", json={"decision": "dismiss", "actor": "a1"})
+    client.post(
+        f"/api/cases/{case['id']}/resolve",
+        json={"decision": "dismiss", "actor": "a1", "note": "ok"},
+    )
     client.post("/api/detect")
     assert client.get(f"/api/cases/{case['id']}").json()["status"] == "dismissed"
 
@@ -86,8 +93,51 @@ def test_order_document_flow(client):
 
 
 def test_brd_lists_every_rule_as_a_requirement(client):
-    rules = client.get("/api/rules").json()
+    rules = client.get("/api/meta").json()["rules"]
     brd = client.get("/api/docs/brd").json()
     assert "flowchart LR" in brd["mermaid"]
     for i in range(1, len(rules) + 1):
         assert f"FR-{i:02d}" in brd["markdown"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"decision": "dismiss", "actor": "   ", "note": "fine"},  # blank name
+        {"decision": "dismiss", "actor": "analyst"},  # dismissing needs a reason
+        {"decision": "dismiss", "actor": "analyst", "note": "   "},
+    ],
+)
+def test_resolve_needs_a_real_person_and_a_reason_to_dismiss(client, body):
+    case = first_case(client)
+    assert client.post(f"/api/cases/{case['id']}/resolve", json=body).status_code == 422
+    assert client.get(f"/api/cases/{case['id']}").json()["status"] == "open"
+
+
+@pytest.mark.parametrize("q", ["%", "_", "\\"])
+def test_search_treats_wildcards_literally(client, q):
+    everything = client.get("/api/cases", params={"status": "all", "limit": 200}).json()["total"]
+    found = client.get("/api/cases", params={"q": q, "status": "all", "limit": 200}).json()
+    assert found["total"] < everything
+    fields = ("title", "order_id", "document_id", "customer")
+    assert all(any(q in item[f] for f in fields) for item in found["items"])
+    assert all(
+        q in o["id"] + o["customer"] for o in client.get("/api/orders", params={"q": q}).json()
+    )
+
+
+def test_unknown_filters_are_rejected(client):
+    for params in ({"severity": "bogus"}, {"stage": "nope"}, {"rule": "NOT_A_RULE"}):
+        assert client.get("/api/cases", params=params).status_code == 422
+
+
+def test_detection_rerun_reports_no_changes(client):
+    result = client.post("/api/detect").json()
+    assert result == {**result, "created": 0, "updated": 0, "auto_closed": 0}
+
+
+def test_meta_describes_filters_and_policy(client):
+    meta = client.get("/api/meta").json()
+    assert meta["severities"][0] == "critical"
+    assert set(meta["stages"]) >= {c["stage"] for c in client.get("/api/cases").json()["items"]}
+    assert meta["reasoner"] == "playbook"
