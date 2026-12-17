@@ -118,6 +118,10 @@ const usdCompact = new Intl.NumberFormat("en-US", {
 
 export const money = (v) => usd.format(Number(v));
 
+// Exact to the cent, for documents where every cent matters.
+const usdExact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+export const moneyExact = (v) => usdExact.format(Number(v));
+
 export const moneyShort = (v) => usdCompact.format(Number(v));
 
 // Dates from the API have no timezone; read them as local so "17 Dec" stays 17 Dec.
@@ -145,7 +149,9 @@ export const humanize = (s) => s.replaceAll("_", " ").toLowerCase();
 // Evidence values: amounts get thousands separators, everything else stays as sent.
 export const evidenceValue = (v) => {
   if (v === null || v === undefined || v === "") return "–";
-  if (typeof v === "number" || /^-?\d+\.\d{2}$/.test(String(v)))
-    return Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  // Money arrives as a string with two decimals; keep the cents.
+  if (/^-?\d+\.\d{2}$/.test(String(v)))
+    return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2 });
+  if (typeof v === "number") return v.toLocaleString("en-US");
   return String(v);
 };

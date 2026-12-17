@@ -13,7 +13,7 @@ import {
   SeverityBadge,
   StatusBadge,
 } from "@/components/ui";
-import { date, dateTime, money, useApi, useDebounced } from "@/lib/api";
+import { date, dateTime, moneyExact, useApi, useDebounced } from "@/lib/api";
 
 const LIST_SIZE = 40;
 
@@ -114,7 +114,7 @@ function OrderDetail({ id }) {
     );
   if (!data)
     return (
-      <Card>
+      <Card className="self-start">
         <Loading />
       </Card>
     );
@@ -133,7 +133,7 @@ function OrderDetail({ id }) {
           </div>
           <div className="text-right">
             <div className="text-xs text-muted">Net value</div>
-            <div className="text-xl font-semibold tabular-nums">{money(order.net_value)}</div>
+            <div className="text-xl font-semibold tabular-nums">{moneyExact(order.net_value)}</div>
           </div>
         </div>
         <table className="mt-4 w-full text-sm">
@@ -151,7 +151,7 @@ function OrderDetail({ id }) {
                 <td className="py-1.5 text-muted">{l.line}</td>
                 <td className="py-1.5 font-mono text-xs">{l.sku}</td>
                 <td className="py-1.5 text-right tabular-nums">{l.qty}</td>
-                <td className="py-1.5 text-right tabular-nums">{money(l.unit_price)}</td>
+                <td className="py-1.5 text-right tabular-nums">{moneyExact(l.unit_price)}</td>
               </tr>
             ))}
           </tbody>
@@ -177,7 +177,7 @@ function OrderDetail({ id }) {
                     </div>
                   </div>
                   <div className="text-right text-xs">
-                    {d.amount && <div className="text-sm tabular-nums">{money(d.amount)}</div>}
+                    {d.amount && <div className="text-sm tabular-nums">{moneyExact(d.amount)}</div>}
                     <div className="text-muted">{dateTime(d.at)}</div>
                   </div>
                 </div>

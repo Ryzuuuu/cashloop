@@ -208,7 +208,8 @@ function CaseWorkbench() {
                       <td className="px-4 py-3">
                         <div className="font-medium text-ink">{c.title}</div>
                         <div className="mt-0.5 text-xs text-muted">
-                          {c.customer} · {c.order_id} · {c.rule_name}
+                          {c.customer} · <span className="whitespace-nowrap">{c.order_id}</span> ·{" "}
+                          {c.rule_name}
                         </div>
                       </td>
                       <td className="px-3 py-3 text-muted">{c.stage}</td>
