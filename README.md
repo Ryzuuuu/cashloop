@@ -92,7 +92,7 @@ npm install
 npm run dev
 ```
 
-To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY` and install the extra: `pip install -e ".[gemini]"`.
+To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY`; without it the playbook reasoner runs.
 The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`.
 
 ## Deployment

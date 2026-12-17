@@ -5,7 +5,7 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY app ./app
-RUN pip install --no-cache-dir ".[gemini]" && useradd --create-home appuser
+RUN pip install --no-cache-dir . && useradd --create-home appuser
 USER appuser
 
 EXPOSE 8000
