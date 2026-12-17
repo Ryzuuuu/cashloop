@@ -19,6 +19,7 @@ import {
   api,
   dateTime,
   evidenceValue,
+  fieldLabel,
   humanize,
   money,
   useApi,
@@ -370,7 +371,7 @@ function CaseDetail({ id, meta, onClose, onChange }) {
         <dd className="font-medium tabular-nums">{money(c.financial_impact)}</dd>
         {Object.entries(c.evidence).map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-muted first-letter:uppercase">{humanize(k)}</dt>
+            <dt className="text-muted first-letter:uppercase">{fieldLabel(k)}</dt>
             <dd className="break-words font-mono tabular-nums">{evidenceValue(v)}</dd>
           </div>
         ))}

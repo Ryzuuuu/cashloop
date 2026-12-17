@@ -146,6 +146,10 @@ export const duration = (hours) =>
 
 export const humanize = (s) => s.replaceAll("_", " ").toLowerCase();
 
+// Field names as labels: "unit_price" -> "unit price", with acronyms kept upper case.
+const ACRONYMS = /\b(sku|id|po|ar|dso)\b/g;
+export const fieldLabel = (s) => humanize(s).replace(ACRONYMS, (m) => m.toUpperCase());
+
 // Evidence values: amounts get thousands separators, everything else stays as sent.
 export const evidenceValue = (v) => {
   if (v === null || v === undefined || v === "") return "–";
