@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cashloop
+      POSTGRES_PASSWORD: cashloop
+      POSTGRES_DB: cashloop
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashloop"]
+      interval: 5s
+      retries: 10
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build: ./backend
+    environment:
+      CASHLOOP_DATABASE_URL: postgresql+psycopg://cashloop:cashloop@db:5432/cashloop
+      CASHLOOP_CORS_ORIGINS: '["http://localhost:3000"]'
+      CASHLOOP_GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ui:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
