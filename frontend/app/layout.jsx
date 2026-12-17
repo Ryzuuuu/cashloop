@@ -28,9 +28,9 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable} ${serif.variable}`}>
       <body className="font-sans">
-        <div className="flex min-h-screen">
+        <div className="flex min-h-screen flex-col md:flex-row">
           <Nav />
-          <main className="min-w-0 flex-1 px-10 py-9">
+          <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-9">
             <div className="mx-auto max-w-7xl">{children}</div>
           </main>
         </div>
