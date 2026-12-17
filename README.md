@@ -4,6 +4,8 @@
 
 <p align="center"><a href="https://github.com/Ryzuuuu/cashloop/actions/workflows/ci.yml"><img src="https://github.com/Ryzuuuu/cashloop/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
 
+<p align="center"><b><a href="https://cashloop-o2c.vercel.app">Live demo: cashloop-o2c.vercel.app</a></b> · <a href="https://cashloop-api.vercel.app/docs">API docs</a></p>
+
 **Order-to-Cash process intelligence.** Cashloop reads the documents an ERP system produces across the
 Order-to-Cash cycle (sales orders, deliveries, invoices, payments, returns), finds where they disagree,
 shows how orders actually flow, and helps an analyst fix each break with an AI-assisted, human-approved
@@ -93,13 +95,21 @@ npm run dev
 To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY` and install the extra: `pip install -e ".[gemini]"`.
 The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`.
 
+## Deployment
+
+The live demo runs on Vercel as two projects from this repository: `frontend/` (Next.js) and
+`backend/` (FastAPI as a serverless function, entry point `backend/index.py`). Every push to `main`
+redeploys both. The API seeds its synthetic data on first start. It reads `DATABASE_URL` as set by
+hosted Postgres providers such as Neon; without one it uses SQLite in the function's temporary
+storage, so approvals reset when the function restarts.
+
 ## Tests
 
 ```bash
 cd backend && pytest
 ```
 
-52 tests: every control with hand-built scenarios, property-based invariants for money and aging
+76 tests: every control with hand-built scenarios, property-based invariants for money and aging
 (Hypothesis), process-mining behaviour, the policy guard and fallback, and the full API workflow.
 CI runs lint, tests, the frontend build and a Docker Compose smoke test on every push.
 
