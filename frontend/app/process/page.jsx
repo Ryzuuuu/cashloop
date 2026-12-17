@@ -162,6 +162,68 @@ function boxEdge([ax, ay], [bx, by]) {
   return [ax + dx * t, ay + dy * t];
 }
 
+const LABEL_CHAR_W = 6.2; // average width of an 11px label character
+const LABEL_H = 13;
+
+const overlaps = (a, b) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * Curve and label position for every edge. Busy edges are placed first; a label
+ * that would cover another label or a box slides along its curve, then to the
+ * other side of it, until it finds a free spot.
+ */
+function placeEdges(edges, pos, maxCases) {
+  const boxes = Object.values(pos).map(([x, y]) => ({
+    left: x - BOX_W / 2,
+    right: x + BOX_W / 2,
+    top: y - BOX_H / 2,
+    bottom: y + BOX_H / 2,
+  }));
+  const taken = [];
+  return [...edges]
+    .sort((p, q) => q.cases - p.cases)
+    .filter((e) => pos[e.source] && pos[e.target])
+    .map((e) => {
+      const a = pos[e.source];
+      const b = pos[e.target];
+      const [x1, y1] = boxEdge(a, b);
+      const [x2, y2] = boxEdge(b, a);
+      // Bend each edge to its left so opposite directions never overlap, and bend
+      // long edges more so they arc over the boxes they skip.
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const nx = (y1 - y2) / len;
+      const ny = (x2 - x1) / len;
+      const bend = 22 + len * 0.12;
+      const cx = (x1 + x2) / 2 + nx * bend;
+      const cy = (y1 + y2) / 2 + ny * bend;
+      const width = 1 + (e.cases / maxCases) * 7;
+      const text = `${e.cases} · ${duration(e.median_hours)}`;
+      const w = text.length * LABEL_CHAR_W;
+      const base = width / 2 + 9;
+      let best = null;
+      search: for (const lift of [base, -base, base + 14, -base - 14]) {
+        for (const t of [0.5, 0.38, 0.62, 0.28, 0.72]) {
+          const px = (1 - t) ** 2 * x1 + 2 * (1 - t) * t * cx + t ** 2 * x2 + nx * lift;
+          const py = (1 - t) ** 2 * y1 + 2 * (1 - t) * t * cy + t ** 2 * y2 + ny * lift;
+          const rect = {
+            left: px - w / 2,
+            right: px + w / 2,
+            top: py - LABEL_H / 2,
+            bottom: py + LABEL_H / 2,
+          };
+          best ??= { px, py, rect };
+          if (![...taken, ...boxes].some((r) => overlaps(r, rect))) {
+            best = { px, py, rect };
+            break search;
+          }
+        }
+      }
+      taken.push(best.rect);
+      return { e, x1, y1, cx, cy, x2, y2, width, lx: best.px, ly: best.py };
+    });
+}
+
 /**
  * Lay the map out from the data instead of fixed coordinates.
  * Column: where the activity usually sits in a trace (its average position);
@@ -221,6 +283,8 @@ function ProcessMap({ data }) {
   const isBottleneck = (e) =>
     data.bottleneck && e.source === data.bottleneck.source && e.target === data.bottleneck.target;
 
+  const geometry = placeEdges(edges, pos, maxCases);
+
   return (
     <div className="overflow-x-auto">
       <svg
@@ -247,25 +311,7 @@ function ProcessMap({ data }) {
           ))}
         </defs>
 
-        {edges.map((e) => {
-          const a = pos[e.source];
-          const b = pos[e.target];
-          if (!a || !b) return null;
-          const [x1, y1] = boxEdge(a, b);
-          const [x2, y2] = boxEdge(b, a);
-          // Bend each edge to its left so opposite directions never overlap, and bend
-          // long edges more so they arc over the boxes they skip.
-          const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-          const bend = 22 + len * 0.12;
-          const cx = (x1 + x2) / 2 + ((y1 - y2) / len) * bend;
-          const cy = (y1 + y2) / 2 + ((x2 - x1) / len) * bend;
-          // Label sits just outside the curve's midpoint, clear of the line's width.
-          const width = 1 + (e.cases / maxCases) * 7;
-          const nx = (y1 - y2) / len;
-          const ny = (x2 - x1) / len;
-          const lift = width / 2 + 9;
-          const lx = 0.25 * x1 + 0.5 * cx + 0.25 * x2 + nx * lift;
-          const ly = 0.25 * y1 + 0.5 * cy + 0.25 * y2 + ny * lift;
+        {geometry.map(({ e, x1, y1, cx, cy, x2, y2, width, lx, ly }) => {
           const color = isBottleneck(e) ? "#ff5c35" : "#8c8378";
           return (
             <g key={`${e.source}-${e.target}`}>
