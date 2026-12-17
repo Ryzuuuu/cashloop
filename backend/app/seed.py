@@ -32,18 +32,18 @@ from app.money import money
 
 CUSTOMERS = [
     # id, name, region, credit limit, terms, average days late
-    ("C-1001", "Helios Data Systems", "APAC", "1500000", 30, -2),
-    ("C-1002", "Northwind Cloud", "NA", "2200000", 45, 3),
-    ("C-1003", "Aurora Robotics", "EMEA", "900000", 30, 9),
-    ("C-1004", "Quantix Labs", "APAC", "180000", 30, 21),
-    ("C-1005", "Vertex Automotive", "EMEA", "1200000", 60, 4),
-    ("C-1006", "Lumen Health AI", "NA", "650000", 30, 0),
-    ("C-1007", "Kestrel Media", "NA", "400000", 45, 14),
-    ("C-1008", "Orbital Analytics", "APAC", "1000000", 30, 1),
-    ("C-1009", "Tessera Finance", "EMEA", "1800000", 45, -4),
-    ("C-1010", "Monsoon Telecom", "APAC", "220000", 30, 26),
-    ("C-1011", "Polaris Research", "NA", "750000", 60, 6),
-    ("C-1012", "Cobalt Gaming", "EMEA", "500000", 30, 11),
+    ("C-1001", "Helios Data Systems", "APAC", "6000000", 30, -2),
+    ("C-1002", "Northwind Cloud", "NA", "7000000", 45, 3),
+    ("C-1003", "Aurora Robotics", "EMEA", "4000000", 30, 9),
+    ("C-1004", "Quantix Labs", "APAC", "3500000", 30, 38),
+    ("C-1005", "Vertex Automotive", "EMEA", "6000000", 60, 4),
+    ("C-1006", "Lumen Health AI", "NA", "5000000", 30, 0),
+    ("C-1007", "Kestrel Media", "NA", "6500000", 45, 22),
+    ("C-1008", "Orbital Analytics", "APAC", "4500000", 30, 1),
+    ("C-1009", "Tessera Finance", "EMEA", "7500000", 45, -4),
+    ("C-1010", "Monsoon Telecom", "APAC", "6000000", 30, 48),
+    ("C-1011", "Polaris Research", "NA", "5000000", 60, 6),
+    ("C-1012", "Cobalt Gaming", "EMEA", "5000000", 30, 11),
 ]
 
 PRODUCTS = [
