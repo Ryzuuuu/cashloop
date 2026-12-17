@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.agent import Analysis, PlaybookReasoner, build_triage_graph
+from app.agent import ALLOWED_ACTIONS, Analysis, PlaybookReasoner, build_triage_graph
 from app.rules import REGISTRY
 
 CONTEXT = {
@@ -88,3 +88,30 @@ def test_short_payment_from_billing_error_is_not_chased():
     )
     assert state["analysis"]["action"] == "issue_credit_memo"
     assert "upstream" in state["analysis"]["root_cause"]
+
+
+def test_small_deduction_is_written_off_not_disputed():
+    # The customer paid 99% of the invoice and the gap is small: tolerance applies.
+    c = case("SHORT_PAYMENT", "120.00", invoice="INV-1", invoiced="12000.00", received="11880.00")
+    assert PlaybookReasoner().analyze(c, CONTEXT).action == "apply_remittance_deduction"
+
+
+@pytest.mark.parametrize("rule", list(REGISTRY))
+def test_every_rule_has_allowed_actions_and_playbook_stays_inside_them(rule):
+    assert rule in ALLOWED_ACTIONS
+    assert PlaybookReasoner().analyze(case(rule), CONTEXT).action in ALLOWED_ACTIONS[rule]
+
+
+def test_model_action_outside_playbook_needs_approval():
+    off_script = Analysis(
+        root_cause="x",
+        action="post_missing_invoice",
+        action_detail="x",
+        owner_team="Billing",
+        prevention="x",
+        customer_note="x",
+        confidence=0.99,
+    )
+    state = run(FixedReasoner(off_script), case("DUPLICATE_INVOICE", "10.00"))
+    assert state["decision"]["requires_approval"] is True
+    assert any("outside the playbook" in r for r in state["decision"]["approval_reasons"])

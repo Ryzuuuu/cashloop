@@ -46,6 +46,28 @@ ACTION_LABELS: dict[str, str] = {
 }
 
 
+# The actions that make sense for each control. A model may only pick from these;
+# anything else is treated as low trust and routed to a person.
+ALLOWED_ACTIONS: dict[str, set[str]] = {
+    "DUPLICATE_INVOICE": {"cancel_duplicate_invoice", "issue_credit_memo"},
+    "BILLED_QTY_EXCEEDS_DELIVERED": {"issue_credit_memo", "reverse_and_rebill"},
+    "PRICE_VARIANCE": {"reverse_and_rebill", "issue_credit_memo"},
+    "INVOICE_BEFORE_GOODS_ISSUE": {"reverse_and_rebill"},
+    "DELIVERED_NOT_BILLED": {"post_missing_invoice"},
+    "SHORT_PAYMENT": {"issue_credit_memo", "apply_remittance_deduction", "open_dispute"},
+    "OVERDUE_RECEIVABLE": {"send_dunning_reminder", "escalate_to_collections", "open_dispute"},
+    "CREDIT_LIMIT_BREACH": {"place_credit_hold", "escalate_to_collections"},
+    "RETURN_WITHOUT_CREDIT_MEMO": {"issue_credit_memo"},
+}
+
+# Playbook judgement calls, kept in one place so they are easy to review.
+CHRONIC_LATE_DAYS = 20  # a payer this late on average is a pattern, not an oversight
+ESCALATE_OVERDUE_DAYS = 60  # past this, reminders are not enough
+BUSY_CUSTOMER_CASES = 5  # this many other open cases says the account needs a review
+DEDUCTION_TOLERANCE_RATIO = 0.97  # customer paid at least this share of the invoice
+DEDUCTION_TOLERANCE_AMOUNT = 2_000  # and the gap is below this many dollars
+
+
 class Analysis(BaseModel):
     root_cause: str = Field(description="One or two sentences on why this happened.")
     action: Action
@@ -71,7 +93,7 @@ class PlaybookReasoner:
         cust = context["customer"]["name"]
         linked = set(context.get("linked_rules", []))
         late = context.get("payer", {}).get("avg_days_late") or 0
-        amount = case["financial_impact"]
+        amount = float(case["financial_impact"])
 
         if rule == "DUPLICATE_INVOICE":
             paid = float(ev.get("duplicate_paid", 0)) > 0
@@ -179,7 +201,7 @@ class PlaybookReasoner:
                     confidence=0.92,
                 )
             ratio = float(ev.get("received", 0)) / max(float(ev.get("invoiced", 1)), 1.0)
-            small = ratio >= 0.97 and amount < 2_000
+            small = ratio >= DEDUCTION_TOLERANCE_RATIO and amount < DEDUCTION_TOLERANCE_AMOUNT
             return Analysis(
                 root_cause="The customer deducted part of the invoice without a matching "
                 "billing error on our side; the remittance advice should explain why.",
@@ -194,9 +216,9 @@ class PlaybookReasoner:
                 confidence=0.7,
             )
         if rule == "OVERDUE_RECEIVABLE":
-            chronic = late >= 20
+            chronic = late >= CHRONIC_LATE_DAYS
             days = ev.get("days_overdue", 0)
-            escalate = chronic or days > 60
+            escalate = chronic or days > ESCALATE_OVERDUE_DAYS
             return Analysis(
                 root_cause=f"The invoice is {days} days past due. "
                 + (
@@ -259,7 +281,10 @@ class GeminiReasoner:
     def __init__(self, api_key: str, model: str) -> None:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        llm = ChatGoogleGenerativeAI(model=model, google_api_key=api_key, temperature=0.1)
+        # One retry and a timeout: a slow model must never keep an analyst waiting.
+        llm = ChatGoogleGenerativeAI(
+            model=model, google_api_key=api_key, temperature=0.1, max_retries=1, timeout=30
+        )
         self._llm = llm.with_structured_output(Analysis)
 
     def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
@@ -279,8 +304,6 @@ def build_reasoner(api_key: str | None, model: str) -> Reasoner:
         log.warning("langchain-google-genai is not installed; using the playbook reasoner")
         return PlaybookReasoner()
 
-
-log = logging.getLogger(__name__)
 
 # Actions that move money or block a customer always need a person to sign off.
 SENSITIVE_ACTIONS = {
@@ -313,11 +336,11 @@ def build_triage_graph(reasoner: Reasoner, approval_threshold: Decimal):
         if linked:
             signals.append(f"Same order also has: {', '.join(sorted(linked))}")
         payer = ctx.get("payer", {})
-        if (payer.get("avg_days_late") or 0) >= 20:
+        if (payer.get("avg_days_late") or 0) >= CHRONIC_LATE_DAYS:
             signals.append(f"Chronic late payer ({payer['avg_days_late']:.0f} days late on avg)")
         if ctx.get("customer", {}).get("utilisation", 0) > 100:
             signals.append("Customer is over its credit limit")
-        if payer.get("prior_cases", 0) >= 5:
+        if payer.get("prior_cases", 0) >= BUSY_CUSTOMER_CASES:
             signals.append(f"{payer['prior_cases']} other open cases for this customer")
         return {"signals": signals, "steps": ["Collected order, customer and payment context"]}
 
@@ -346,6 +369,9 @@ def build_triage_graph(reasoner: Reasoner, approval_threshold: Decimal):
             )
         if analysis.action in SENSITIVE_ACTIONS:
             reasons.append(f"'{ACTION_LABELS[analysis.action]}' changes money or customer status")
+        allowed = ALLOWED_ACTIONS.get(state["case"]["rule_code"], set())
+        if analysis.action not in allowed:
+            reasons.append("Proposed action is outside the playbook for this control")
         if analysis.confidence < MIN_CONFIDENCE:
             reasons.append(f"Low confidence ({analysis.confidence:.0%})")
         decision = {
