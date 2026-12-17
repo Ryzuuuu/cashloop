@@ -4,8 +4,18 @@ import { Banknote, FileText, PackageCheck, RotateCcw, ShoppingCart, Truck } from
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Card, ErrorNote, Loading, PageHeader, SeverityBadge, StatusBadge } from "@/components/ui";
-import { date, money, useApi } from "@/lib/api";
+import {
+  Card,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  SeverityBadge,
+  StatusBadge,
+} from "@/components/ui";
+import { date, dateTime, money, useApi, useDebounced } from "@/lib/api";
+
+const LIST_SIZE = 40;
 
 const ICONS = {
   "Sales order": ShoppingCart,
@@ -27,9 +37,12 @@ export default function OrdersPage() {
 function DocumentFlow() {
   const params = useSearchParams();
   const router = useRouter();
-  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search.trim());
   const id = params.get("id");
-  const { data: orders } = useApi(`/api/orders?limit=40${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  const query = new URLSearchParams({ limit: String(LIST_SIZE) });
+  if (q) query.set("q", q);
+  const { data: orders, error, reload } = useApi(`/api/orders?${query}`);
 
   return (
     <>
@@ -40,16 +53,24 @@ function DocumentFlow() {
       <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <Card className="!p-3">
           <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            maxLength={64}
             placeholder="Order number or customer"
-            className="mb-2 w-full rounded-lg border border-line px-3 py-1.5 text-sm outline-none focus:border-accent"
+            aria-label="Search orders"
+            className="mb-2 w-full rounded-md border border-line bg-surface px-3 py-1.5 text-sm outline-none focus:border-ink"
           />
+          {error && <ErrorNote error={error} onRetry={reload} />}
+          {orders?.length === 0 && <Empty>No orders match “{q}”.</Empty>}
           <ul className="max-h-[70vh] overflow-y-auto">
             {orders?.map((o) => (
               <li key={o.id}>
                 <button
-                  onClick={() => router.replace(`/orders?id=${o.id}`, { scroll: false })}
+                  onClick={() =>
+                    router.replace(`/orders?id=${encodeURIComponent(o.id)}`, { scroll: false })
+                  }
+                  aria-current={o.id === id ? "true" : undefined}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm hover:bg-canvas ${o.id === id ? "bg-canvas font-medium" : ""}`}
                 >
                   <span>
@@ -57,7 +78,10 @@ function DocumentFlow() {
                     <span className="block text-xs font-normal text-muted">{o.customer}</span>
                   </span>
                   {o.open_cases > 0 && (
-                    <span className="rounded-full bg-accent px-2 font-mono text-xs font-medium text-ink">
+                    <span
+                      title={`${o.open_cases} open ${o.open_cases === 1 ? "exception" : "exceptions"}`}
+                      className="rounded-full bg-accent px-2 font-mono text-xs font-medium text-ink"
+                    >
                       {o.open_cases}
                     </span>
                   )}
@@ -81,8 +105,13 @@ function DocumentFlow() {
 }
 
 function OrderDetail({ id }) {
-  const { data, error } = useApi(`/api/orders/${id}`);
-  if (error) return <ErrorNote message={error} />;
+  const { data, error, reload } = useApi(`/api/orders/${encodeURIComponent(id)}`);
+  if (error)
+    return (
+      <div className="self-start">
+        <ErrorNote error={error} onRetry={reload} />
+      </div>
+    );
   if (!data)
     return (
       <Card>
@@ -149,7 +178,7 @@ function OrderDetail({ id }) {
                   </div>
                   <div className="text-right text-xs">
                     {d.amount && <div className="text-sm tabular-nums">{money(d.amount)}</div>}
-                    <div className="text-muted">{date(d.at)}</div>
+                    <div className="text-muted">{dateTime(d.at)}</div>
                   </div>
                 </div>
               </li>

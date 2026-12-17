@@ -12,8 +12,13 @@ import {
   YAxis,
 } from "recharts";
 
-import { Card, ErrorNote, Loading, PageHeader, Stat } from "@/components/ui";
-import { date, money, moneyShort, useApi } from "@/lib/api";
+import { Card, Empty, ErrorNote, Loading, PageHeader, Stat } from "@/components/ui";
+import { date, money, moneyShort, monthLabel, useApi } from "@/lib/api";
+
+// Past-due share of receivables above which the KPI is flagged.
+const OVERDUE_ALERT_SHARE = 15;
+// Credit utilisation (%) from which an account is on watch.
+const CREDIT_WATCH = 80;
 
 const AGING_COLORS = {
   Current: "#d8ccb6",
@@ -24,12 +29,12 @@ const AGING_COLORS = {
 };
 
 export default function OverviewPage() {
-  const { data, error } = useApi("/api/overview");
-  if (error) return <ErrorNote message={error} />;
+  const { data, error, reload } = useApi("/api/overview");
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!data) return <Loading label="Computing KPIs" />;
   const { kpis, cases, trend, exposure } = data;
   const trendData = trend.map((t) => ({
-    month: new Date(`${t.month}-01`).toLocaleDateString("en-GB", { month: "short" }),
+    month: monthLabel(t.month),
     Billed: Number(t.billed),
     Collected: Number(t.collected),
   }));
@@ -46,7 +51,7 @@ export default function OverviewPage() {
           label="Open receivables"
           value={moneyShort(kpis.open_ar)}
           note={`${kpis.overdue_share}% past due (${moneyShort(kpis.overdue_ar)})`}
-          tone={kpis.overdue_share > 15 ? "bad" : "neutral"}
+          tone={kpis.overdue_share > OVERDUE_ALERT_SHARE ? "bad" : "neutral"}
         />
         <Stat
           label="Days sales outstanding"
@@ -55,7 +60,7 @@ export default function OverviewPage() {
         />
         <Stat
           label="Order-to-cash cycle"
-          value={`${kpis.avg_cycle_days ?? "–"} days`}
+          value={kpis.avg_cycle_days === null ? "–" : `${kpis.avg_cycle_days} days`}
           note="Order created → final payment"
         />
         <Stat
@@ -68,7 +73,11 @@ export default function OverviewPage() {
           }
           tone="bad"
         />
-        <Stat label="On-time delivery" value={`${kpis.on_time_delivery}%`} />
+        <Stat
+          label="On-time delivery"
+          value={`${kpis.on_time_delivery}%`}
+          note="Delivered on or before the requested date"
+        />
         <Stat
           label="Perfect order rate"
           value={`${kpis.perfect_order_rate}%`}
@@ -101,7 +110,12 @@ export default function OverviewPage() {
                   width={60}
                 />
                 <Tooltip formatter={(v) => money(Number(v))} cursor={{ fill: "#f3eee4" }} />
-                <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+                <Legend
+                  iconType="circle"
+                  iconSize={8}
+                  wrapperStyle={{ fontSize: 12 }}
+                  formatter={(value) => <span className="text-ink">{value}</span>}
+                />
                 <Bar dataKey="Billed" fill="#d8ccb6" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="Collected" fill="#1f1b16" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -112,7 +126,8 @@ export default function OverviewPage() {
         <Card title="Receivables aging" hint="days past due">
           <div className="space-y-3">
             {kpis.aging.map((a) => {
-              const share = (Number(a.amount) / Math.max(Number(kpis.open_ar), 1)) * 100;
+              const share =
+                Number(kpis.open_ar) > 0 ? (Number(a.amount) / Number(kpis.open_ar)) * 100 : 0;
               return (
                 <div key={a.bucket}>
                   <div className="mb-1 flex justify-between text-xs">
@@ -136,6 +151,7 @@ export default function OverviewPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card title="Where the money is stuck" hint="open exceptions by control">
+          {cases.by_rule.length === 0 && <Empty>No open exceptions.</Empty>}
           <ul className="space-y-3">
             {cases.by_rule.map((r) => (
               <li key={r.rule_code}>
@@ -179,7 +195,7 @@ export default function OverviewPage() {
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 flex-1 rounded-full bg-canvas">
                         <div
-                          className={`h-1.5 rounded-full ${c.utilisation > 100 ? "bg-accent" : c.utilisation > 80 ? "bg-[#e9b872]" : "bg-ink"}`}
+                          className={`h-1.5 rounded-full ${c.utilisation > 100 ? "bg-accent" : c.utilisation > CREDIT_WATCH ? "bg-[#e9b872]" : "bg-ink"}`}
                           style={{ width: `${Math.min(c.utilisation, 100)}%` }}
                         />
                       </div>

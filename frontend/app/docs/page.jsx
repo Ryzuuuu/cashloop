@@ -1,15 +1,15 @@
 "use client";
 
 import { Download } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button, Card, ErrorNote, Loading, PageHeader } from "@/components/ui";
 import { useApi } from "@/lib/api";
 
 export default function DocsPage() {
-  const { data, error } = useApi("/api/docs/brd");
-  if (error) return <ErrorNote message={error} />;
+  const { data, error, reload } = useApi("/api/docs/brd");
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
   if (!data) return <Loading label="Writing the requirements document" />;
 
   const download = () => {
@@ -52,19 +52,27 @@ export default function DocsPage() {
 
 function Mermaid({ chart }) {
   const ref = useRef(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const mermaid = (await import("mermaid")).default;
-      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
-      const { svg } = await mermaid.render(`m${Math.random().toString(36).slice(2)}`, chart);
-      if (!cancelled && ref.current) ref.current.innerHTML = svg;
+      try {
+        const mermaid = (await import("mermaid")).default;
+        mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+        const { svg } = await mermaid.render(`m${Math.random().toString(36).slice(2)}`, chart);
+        if (!cancelled && ref.current) ref.current.innerHTML = svg;
+      } catch {
+        // Show the diagram source rather than a blank box if it cannot be drawn.
+        if (!cancelled) setFailed(true);
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, [chart]);
 
-  return <div ref={ref} className="my-4 overflow-x-auto rounded-lg border border-line p-4" />;
+  if (failed)
+    return <pre className="my-4 overflow-x-auto rounded-md bg-canvas p-4 text-xs">{chart}</pre>;
+  return <div ref={ref} className="my-4 overflow-x-auto rounded-md border border-line p-4" />;
 }
