@@ -26,8 +26,14 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${serif.variable}`}>
-      <body className="font-sans">
+    // Browser extensions (grammar checkers, password managers) add attributes to <html>
+    // and <body> before React loads; ignore those two tags only, the rest is still checked.
+    <html
+      lang="en"
+      className={`${sans.variable} ${mono.variable} ${serif.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="font-sans" suppressHydrationWarning>
         <div className="flex min-h-screen flex-col md:flex-row">
           <Nav />
           <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-9">
