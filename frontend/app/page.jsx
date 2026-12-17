@@ -16,11 +16,11 @@ import { Card, ErrorNote, Loading, PageHeader, Stat } from "@/components/ui";
 import { date, money, moneyShort, useApi } from "@/lib/api";
 
 const AGING_COLORS = {
-  Current: "#94a3b8",
-  "1-30": "#fbbf24",
-  "31-60": "#f97316",
-  "61-90": "#ef4444",
-  "90+": "#991b1b",
+  Current: "#d8ccb6",
+  "1-30": "#e9b872",
+  "31-60": "#f08a4b",
+  "61-90": "#ff5c35",
+  "90+": "#a8331a",
 };
 
 export default function OverviewPage() {
@@ -91,7 +91,7 @@ export default function OverviewPage() {
           <div className="h-64">
             <ResponsiveContainer>
               <BarChart data={trendData} barGap={2}>
-                <CartesianGrid vertical={false} stroke="#eef0f3" />
+                <CartesianGrid vertical={false} stroke="#e2d9c8" strokeDasharray="3 4" />
                 <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
                 <YAxis
                   tickFormatter={(v) => moneyShort(v)}
@@ -100,10 +100,10 @@ export default function OverviewPage() {
                   fontSize={12}
                   width={60}
                 />
-                <Tooltip formatter={(v) => money(Number(v))} cursor={{ fill: "#f1f5f9" }} />
+                <Tooltip formatter={(v) => money(Number(v))} cursor={{ fill: "#f3eee4" }} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="Billed" fill="#c7d2fe" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Collected" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Billed" fill="#d8ccb6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Collected" fill="#1f1b16" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -179,7 +179,7 @@ export default function OverviewPage() {
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 flex-1 rounded-full bg-canvas">
                         <div
-                          className={`h-1.5 rounded-full ${c.utilisation > 100 ? "bg-red-500" : c.utilisation > 80 ? "bg-amber-400" : "bg-emerald-500"}`}
+                          className={`h-1.5 rounded-full ${c.utilisation > 100 ? "bg-accent" : c.utilisation > 80 ? "bg-[#e9b872]" : "bg-ink"}`}
                           style={{ width: `${Math.min(c.utilisation, 100)}%` }}
                         />
                       </div>

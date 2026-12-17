@@ -57,7 +57,7 @@ function DocumentFlow() {
                     <span className="block text-xs font-normal text-muted">{o.customer}</span>
                   </span>
                   {o.open_cases > 0 && (
-                    <span className="rounded-full bg-red-50 px-2 text-xs font-medium text-red-700">
+                    <span className="rounded-full bg-accent px-2 font-mono text-xs font-medium text-ink">
                       {o.open_cases}
                     </span>
                   )}
@@ -136,7 +136,7 @@ function OrderDetail({ id }) {
             return (
               <li key={d.id + d.type} className="relative">
                 <span className="absolute -left-[37px] grid h-6 w-6 place-items-center rounded-full border border-line bg-surface">
-                  <Icon size={13} className="text-slate-500" />
+                  <Icon size={13} className="text-ink" />
                 </span>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="text-sm">

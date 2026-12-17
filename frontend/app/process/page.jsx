@@ -93,7 +93,7 @@ export default function ProcessPage() {
                 <div className="flex flex-wrap items-center gap-1 text-xs">
                   {v.path.map((step, i) => (
                     <span key={i} className="flex items-center gap-1">
-                      {i > 0 && <span className="text-slate-300">→</span>}
+                      {i > 0 && <span className="text-sand">→</span>}
                       <span className="rounded bg-canvas px-1.5 py-0.5">{step}</span>
                     </span>
                   ))}
@@ -150,7 +150,7 @@ function Insight({ icon: Icon, title, children }) {
       <Icon size={18} className="mt-0.5 shrink-0 text-bad" />
       <div>
         <div className="text-sm font-semibold">{title}</div>
-        <p className="mt-1 text-sm leading-relaxed text-slate-600">{children}</p>
+        <p className="mt-1 text-sm leading-relaxed text-ink/75">{children}</p>
       </div>
     </div>
   );
@@ -174,7 +174,7 @@ function ProcessMap({ data }) {
   return (
     <svg viewBox="0 0 1110 390" className="w-full" role="img" aria-label="Process map">
       <defs>
-        {["#94a3b8", "#dc2626"].map((c) => (
+        {["#8c8378", "#ff5c35"].map((c) => (
           <marker
             key={c}
             id={`arrow-${c.slice(1)}`}
@@ -203,7 +203,7 @@ function ProcessMap({ data }) {
         const len = Math.hypot(x2 - x1, y2 - y1) || 1;
         const cx = mx + ((y1 - y2) / len) * 30;
         const cy = my + ((x2 - x1) / len) * 30;
-        const color = isBottleneck(e) ? "#dc2626" : "#94a3b8";
+        const color = isBottleneck(e) ? "#ff5c35" : "#8c8378";
         return (
           <g key={`${e.source}-${e.target}`}>
             <path
@@ -218,9 +218,9 @@ function ProcessMap({ data }) {
               x={cx}
               y={cy + 4}
               textAnchor="middle"
-              className="fill-slate-600 text-[11px]"
+              className="fill-[#5c544b] text-[11px]"
               paintOrder="stroke"
-              stroke="white"
+              stroke="#fbf8f2"
               strokeWidth={4}
             >
               {e.cases} · {duration(e.median_hours)}
@@ -241,17 +241,17 @@ function ProcessMap({ data }) {
                 width={BOX_W}
                 height={BOX_H}
                 rx={10}
-                className="fill-white stroke-slate-300"
+                className="fill-[#fbf8f2] stroke-[#1f1b16]"
               />
               <text
                 x={x}
                 y={y - 3}
                 textAnchor="middle"
-                className="fill-slate-900 text-[13px] font-medium"
+                className="fill-[#1f1b16] text-[13px] font-medium"
               >
                 {n.id}
               </text>
-              <text x={x} y={y + 14} textAnchor="middle" className="fill-slate-500 text-[11px]">
+              <text x={x} y={y + 14} textAnchor="middle" className="fill-[#7a7166] text-[11px]">
                 {n.cases} events
               </text>
             </g>

@@ -96,7 +96,7 @@ function CaseWorkbench() {
                   <tr
                     key={c.id}
                     onClick={() => select(c.id)}
-                    className={`cursor-pointer border-t border-line transition hover:bg-canvas ${String(c.id) === selected ? "bg-indigo-50/60" : ""}`}
+                    className={`cursor-pointer border-t border-line transition hover:bg-canvas ${String(c.id) === selected ? "bg-marker/40" : ""}`}
                   >
                     <td className="px-4 py-3">
                       <div className="font-medium text-ink">{c.title}</div>
@@ -139,7 +139,7 @@ function CaseWorkbench() {
           ) : (
             <Card>
               <div className="py-10 text-center text-sm text-muted">
-                <Bot className="mx-auto mb-3 text-slate-300" size={32} />
+                <Bot className="mx-auto mb-3 text-sand" size={32} />
                 Select an exception to see the evidence and run AI triage.
               </div>
             </Card>
@@ -251,7 +251,7 @@ function CaseDetail({ id, onClose, onChange }) {
 
       {t && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
+          <div className="rounded-lg border border-ink/15 bg-canvas p-4">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-semibold text-accent">
                 <Sparkles size={13} /> AI triage
@@ -278,7 +278,7 @@ function CaseDetail({ id, onClose, onChange }) {
           </div>
 
           <div
-            className={`flex gap-2.5 rounded-lg p-3 text-sm ${t.decision.requires_approval ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}
+            className={`flex gap-2.5 rounded-lg p-3 text-sm ${t.decision.requires_approval ? "bg-marker text-ink" : "bg-mint text-good"}`}
           >
             {t.decision.requires_approval ? (
               <ShieldAlert size={18} className="shrink-0" />
@@ -347,7 +347,7 @@ function CaseDetail({ id, onClose, onChange }) {
           <ol className="space-y-2 border-l border-line pl-4 text-xs">
             {c.audit.map((a, i) => (
               <li key={i} className="relative">
-                <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-slate-300" />
+                <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-sand" />
                 <span className="font-medium capitalize">{a.action.replace("_", " ")}</span>{" "}
                 <span className="text-muted">
                   by {a.actor} · {date(a.at)}
@@ -368,7 +368,7 @@ function Section({ label, children }) {
   return (
     <div className="mt-3 first:mt-0">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</div>
-      <div className="mt-0.5 text-sm leading-relaxed text-slate-700">{children}</div>
+      <div className="mt-0.5 text-sm leading-relaxed text-ink/80">{children}</div>
     </div>
   );
 }
