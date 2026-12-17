@@ -278,21 +278,26 @@ numbers you are given. Never invent documents or amounts."""
 class GeminiReasoner:
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str) -> None:
+    def __init__(self, api_key: str, model: str, fallback_model: str | None = None) -> None:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        # One retry and a timeout: a slow model must never keep an analyst waiting.
-        # Low thinking keeps a triage well inside the timeout; at the default (high)
-        # level Gemini overran its server deadline and answered 504.
-        llm = ChatGoogleGenerativeAI(
-            model=model,
-            google_api_key=api_key,
-            temperature=0.1,
-            reasoning_effort="low",
-            max_retries=1,
-            timeout=60,
-        )
-        self._llm = llm.with_structured_output(Analysis)
+        def chat(name: str, timeout: int, **extra: Any) -> Any:
+            llm = ChatGoogleGenerativeAI(
+                model=name,
+                google_api_key=api_key,
+                temperature=0.1,
+                max_retries=0,
+                timeout=timeout,
+                **extra,
+            )
+            return llm.with_structured_output(Analysis)
+
+        # Low thinking keeps the main model inside its deadline. When Google reports it
+        # overloaded or slow, a lighter model answers instead, and only if both fail does
+        # the caller fall back to the playbook. An analyst never waits more than ~45 s.
+        self._llm = chat(model, 25, reasoning_effort="low")
+        if fallback_model:
+            self._llm = self._llm.with_fallbacks([chat(fallback_model, 20)])
 
     def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
         payload = json.dumps({"case": case, "context": context}, default=str, indent=2)
@@ -302,11 +307,11 @@ class GeminiReasoner:
         return result
 
 
-def build_reasoner(api_key: str | None, model: str) -> Reasoner:
+def build_reasoner(api_key: str | None, model: str, fallback_model: str | None = None) -> Reasoner:
     if not api_key:
         return PlaybookReasoner()
     try:
-        return GeminiReasoner(api_key, model)
+        return GeminiReasoner(api_key, model, fallback_model)
     except ImportError:
         log.warning("langchain-google-genai is not installed; using the playbook reasoner")
         return PlaybookReasoner()

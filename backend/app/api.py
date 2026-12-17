@@ -293,7 +293,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.session_factory = factory
-    app.state.reasoner = build_reasoner(settings.gemini_api_key, settings.gemini_model)
+    app.state.reasoner = build_reasoner(
+        settings.gemini_api_key, settings.gemini_model, settings.gemini_fallback_model
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
