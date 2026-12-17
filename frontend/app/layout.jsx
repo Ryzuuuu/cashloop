@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
         <div className="flex min-h-screen flex-col md:flex-row">
           <Nav />
           <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-9">
-            <div className="mx-auto max-w-7xl">{children}</div>
+            <div className="mx-auto max-w-screen-2xl">{children}</div>
           </main>
         </div>
       </body>

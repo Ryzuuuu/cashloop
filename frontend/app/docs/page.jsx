@@ -32,7 +32,7 @@ export default function DocsPage() {
           </Button>
         }
       />
-      <Card className="prose-doc mx-auto max-w-4xl !p-10">
+      <Card className="prose-doc mx-auto max-w-5xl !p-10">
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{
@@ -59,7 +59,13 @@ function Mermaid({ chart }) {
     (async () => {
       try {
         const mermaid = (await import("mermaid")).default;
-        mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: "neutral",
+          securityLevel: "strict",
+          // Draw at natural size so labels stay readable; the box scrolls if needed.
+          flowchart: { useMaxWidth: false },
+        });
         const { svg } = await mermaid.render(`m${Math.random().toString(36).slice(2)}`, chart);
         if (!cancelled && ref.current) ref.current.innerHTML = svg;
       } catch {

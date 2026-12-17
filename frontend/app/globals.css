@@ -86,3 +86,6 @@ body {
   padding: 0.55rem 0.625rem 0.55rem 0;
   vertical-align: top;
 }
+.prose-doc td:first-child {
+  white-space: nowrap;
+}
