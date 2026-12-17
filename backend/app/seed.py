@@ -16,6 +16,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.core import money
 from app.models import (
     Customer,
     Delivery,
@@ -28,7 +29,6 @@ from app.models import (
     ReturnOrder,
     SalesOrder,
 )
-from app.money import money
 
 CUSTOMERS = [
     # id, name, region, credit limit, terms, average days late

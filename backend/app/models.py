@@ -8,6 +8,7 @@ append-only audit trail sit on top for the analyst workflow.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -22,10 +23,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    select,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, selectinload
 
-from app.db import Base
+from app.core import Base
 
 Money = Numeric(14, 2)
 
@@ -231,3 +233,46 @@ class AuditEvent(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
     case: Mapped[ExceptionCase] = relationship(back_populates="audit")
+
+
+@dataclass(frozen=True)
+class Ledger:
+    orders: list[SalesOrder]
+    customers: dict[str, Customer]
+    as_of: date
+
+
+def load_ledger(session: Session, as_of: date) -> Ledger:
+    orders = list(
+        session.scalars(
+            select(SalesOrder)
+            .options(
+                selectinload(SalesOrder.lines),
+                selectinload(SalesOrder.deliveries).selectinload(Delivery.lines),
+                selectinload(SalesOrder.invoices).selectinload(Invoice.lines),
+                selectinload(SalesOrder.invoices).selectinload(Invoice.payments),
+                selectinload(SalesOrder.returns),
+                selectinload(SalesOrder.customer),
+            )
+            .order_by(SalesOrder.created_at)
+        )
+    )
+    customers = {c.id: c for c in session.scalars(select(Customer))}
+    return Ledger(orders=orders, customers=customers, as_of=as_of)
+
+
+def invoice_signature(inv: Invoice) -> tuple:
+    """Lines, quantities and prices of an invoice, used to spot duplicates."""
+    return tuple(sorted((line.sku, line.qty, line.unit_price) for line in inv.lines))
+
+
+def original_invoices(order: SalesOrder) -> list[Invoice]:
+    """Invoices on an order, minus later exact copies of an earlier one."""
+    seen: set[tuple] = set()
+    keep = []
+    for inv in order.invoices:
+        sig = invoice_signature(inv)
+        if sig not in seen:
+            seen.add(sig)
+            keep.append(inv)
+    return keep

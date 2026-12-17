@@ -1,22 +1,23 @@
-"""HTTP API."""
+"""HTTP API and the FastAPI application factory."""
 
 from __future__ import annotations
 
+import logging
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import services
-from app.analytics.kpis import compute_kpis, customer_exposure, monthly_trend
-from app.analytics.process import mine
-from app.config import Settings
-from app.docs_gen import build_brd
-from app.ledger import load_ledger
-from app.models import Customer, ExceptionCase, SalesOrder
+from app.agent import build_reasoner
+from app.analytics import build_brd, compute_kpis, customer_exposure, mine, monthly_trend
+from app.core import Base, Settings, get_settings, make_engine, make_session_factory
+from app.models import Customer, ExceptionCase, SalesOrder, load_ledger
 from app.rules import REGISTRY
 
 router = APIRouter(prefix="/api")
@@ -30,12 +31,12 @@ def get_session(request: Request):
         session.close()
 
 
-def get_settings(request: Request) -> Settings:
+def current_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
 SessionDep = Annotated[Session, Depends(get_session)]
-SettingsDep = Annotated[Settings, Depends(get_settings)]
+SettingsDep = Annotated[Settings, Depends(current_settings)]
 
 
 class ResolveRequest(BaseModel):
@@ -224,3 +225,47 @@ def brd(session: SessionDep, settings: SettingsDep) -> dict:
         mine(ledger),
         services.case_summary(session),
     )
+
+
+log = logging.getLogger("cashloop")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    engine = make_engine(settings.database_url)
+    factory = make_session_factory(engine)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        Base.metadata.create_all(engine)
+        with factory() as session:
+            as_of = settings.today()
+            if services.seed_if_empty(session, settings.seed, settings.order_count, as_of):
+                log.info("seeded %s synthetic orders as of %s", settings.order_count, as_of)
+            result = services.sync_cases(session, load_ledger(session, as_of))
+            log.info("detection: %s", result)
+        yield
+        engine.dispose()
+
+    app = FastAPI(
+        title="Cashloop API",
+        description="Order-to-Cash process intelligence: controls, process mining and "
+        "AI-assisted exception triage.",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+    app.state.session_factory = factory
+    app.state.reasoner = build_reasoner(settings.gemini_api_key, settings.gemini_model)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+    app.include_router(router)
+    return app
+
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+app = create_app()
