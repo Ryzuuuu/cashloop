@@ -295,16 +295,24 @@ class GeminiReasoner:
         # Low thinking keeps the main model inside its deadline. When Google reports it
         # overloaded or slow, a lighter model answers instead, and only if both fail does
         # the caller fall back to the playbook. An analyst never waits more than ~45 s.
-        self._llm = chat(model, 25, reasoning_effort="low")
+        self._models = [(model, chat(model, 25, reasoning_effort="low"))]
         if fallback_model:
-            self._llm = self._llm.with_fallbacks([chat(fallback_model, 20)])
+            self._models.append((fallback_model, chat(fallback_model, 20)))
 
     def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
         payload = json.dumps({"case": case, "context": context}, default=str, indent=2)
-        result = self._llm.invoke([("system", SYSTEM_PROMPT), ("human", payload)])
-        if isinstance(result, dict):
-            result = Analysis.model_validate(result)
-        return result
+        for i, (name, llm) in enumerate(self._models):
+            try:
+                result = llm.invoke([("system", SYSTEM_PROMPT), ("human", payload)])
+            except Exception as exc:
+                if i == len(self._models) - 1:
+                    raise
+                log.warning("model %s failed (%s); trying the next one", name, exc)
+                continue
+            if isinstance(result, dict):
+                result = Analysis.model_validate(result)
+            return result
+        raise RuntimeError("no model configured")
 
 
 def build_reasoner(api_key: str | None, model: str, fallback_model: str | None = None) -> Reasoner:
