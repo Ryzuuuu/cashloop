@@ -1,0 +1,104 @@
+<p align="center"><img src="docs/logo.svg" width="88" alt="Cashloop logo"></p>
+
+<h1 align="center">Cashloop</h1>
+
+**Order-to-Cash process intelligence.** Cashloop reads the documents an ERP system produces across the
+Order-to-Cash cycle (sales orders, deliveries, invoices, payments, returns), finds where they disagree,
+shows how orders actually flow, and helps an analyst fix each break with an AI-assisted, human-approved
+workflow.
+
+![Overview](docs/screenshots/overview.png)
+
+## Why
+
+In Order-to-Cash, cash is lost in the gaps between documents: an invoice that bills more than was
+shipped, a price keyed differently from the contract, an invoice posted twice, a return that never got
+its credit memo. Each one shows up later as a short payment, a dispute or a higher DSO. Cashloop
+catches them at the source and explains them.
+
+## What it does
+
+| Capability | How |
+|---|---|
+| **Controls** | 9 rules covering three-way match, price variance, duplicate billing, billing before goods issue, unbilled shipments, short payments, overdue receivables, credit limit breaches and returns without credit memos |
+| **Process mining** | Rebuilds an event log from document timestamps, then finds process variants, conformance to the designed flow, the operational bottleneck and the slowest region |
+| **KPIs** | DSO, order-to-cash cycle time, AR aging, on-time delivery, perfect order rate, invoice accuracy, credit utilisation |
+| **AI triage** | A LangGraph workflow proposes a root cause, an action, an owner and a prevention step. A deterministic policy guard decides whether a human must approve |
+| **Audit trail** | Every detection, triage and decision is recorded, append-only |
+| **Requirements doc** | A business requirements document, with a mined as-is process map, generated from the live system |
+
+![Exceptions workbench](docs/screenshots/exceptions.png)
+![Process mining](docs/screenshots/process.png)
+
+## Design decisions
+
+- **The model suggests, code decides.** The LLM never executes anything. Any action that moves money or
+  blocks a customer, anything at or above the approval threshold, and any low-confidence answer goes to
+  a person. Tests prove the model cannot bypass this.
+- **Works without an API key.** With no Gemini key, an analyst playbook with the same contract is used,
+  and the system falls back to it automatically if the model fails.
+- **Money is exact.** Amounts are `Decimal`, never `float`. Property-based tests check that AR aging
+  buckets always sum to open receivables.
+- **Idempotent detection.** Re-running detection never duplicates cases, refreshes open ones, closes
+  cases whose condition has cleared, and never reopens a case a person resolved.
+- **Requirements are code.** Each rule is registered with the business requirement it enforces, so the
+  generated document can never drift from what the system checks.
+
+## Architecture
+
+```
+frontend/  Next.js + Tailwind + Recharts      ──HTTP──▶  backend/  FastAPI + SQLAlchemy + LangGraph
+  app/page.jsx          overview                            app/core.py       settings, db, money
+  app/cases/page.jsx    exceptions + triage                 app/models.py     ERP documents + ledger view
+  app/process/page.jsx  process mining                      app/seed.py       synthetic ERP data
+  app/orders/page.jsx   document flow                       app/rules.py      control catalogue
+  app/docs/page.jsx     requirements doc                    app/analytics.py  process mining, KPIs, BRD
+                                                            app/agent.py      triage graph + reasoners
+                                                            app/services.py   case workflow + audit
+                                                            app/api.py        REST endpoints
+                                                                 │
+                                                        PostgreSQL (or SQLite locally)
+```
+
+## Run it
+
+**With Docker** (Postgres, API and UI):
+
+```bash
+docker compose up --build
+# UI  http://localhost:3000
+# API http://localhost:8000/docs
+```
+
+**Locally:**
+
+```bash
+# API
+cd backend
+python -m venv .venv && .venv/Scripts/activate   # macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.api:app --reload
+
+# UI (second terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY` and install the extra: `pip install -e ".[gemini]"`.
+
+## Tests
+
+```bash
+cd backend && pytest
+```
+
+52 tests: every control with hand-built scenarios, property-based invariants for money and aging
+(Hypothesis), process-mining behaviour, the policy guard and fallback, and the full API workflow.
+CI runs lint, tests, the frontend build and a Docker Compose smoke test on every push.
+
+## Data
+
+All data is synthetic and generated deterministically from a seed (`backend/app/seed.py`). It models
+600 orders from 12 customers over six months, with realistic breaks planted at known rates and a
+congested EMEA warehouse hub for process mining to discover.
