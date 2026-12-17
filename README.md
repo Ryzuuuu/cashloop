@@ -2,6 +2,8 @@
 
 <h1 align="center">Cashloop</h1>
 
+<p align="center"><a href="https://github.com/Ryzuuuu/cashloop/actions/workflows/ci.yml"><img src="https://github.com/Ryzuuuu/cashloop/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
+
 **Order-to-Cash process intelligence.** Cashloop reads the documents an ERP system produces across the
 Order-to-Cash cycle (sales orders, deliveries, invoices, payments, returns), finds where they disagree,
 shows how orders actually flow, and helps an analyst fix each break with an AI-assisted, human-approved
