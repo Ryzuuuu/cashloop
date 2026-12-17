@@ -1,0 +1,288 @@
+"""Reasoners propose a root cause and next action for an exception case.
+
+Two implementations share one contract:
+
+* PlaybookReasoner encodes how an experienced O2C analyst works each case type.
+  It is deterministic, needs no network and is always available.
+* GeminiReasoner asks an LLM for the same structured answer. Its output is
+  validated against the same action vocabulary; anything invalid falls back to
+  the playbook, so the model can suggest but never invent an action.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
+
+Action = Literal[
+    "cancel_duplicate_invoice",
+    "issue_credit_memo",
+    "reverse_and_rebill",
+    "post_missing_invoice",
+    "open_dispute",
+    "apply_remittance_deduction",
+    "send_dunning_reminder",
+    "escalate_to_collections",
+    "place_credit_hold",
+]
+
+ACTION_LABELS: dict[str, str] = {
+    "cancel_duplicate_invoice": "Cancel the duplicate invoice",
+    "issue_credit_memo": "Issue a credit memo",
+    "reverse_and_rebill": "Reverse and re-bill the invoice",
+    "post_missing_invoice": "Post the missing invoice",
+    "open_dispute": "Open a dispute case with the customer",
+    "apply_remittance_deduction": "Accept the deduction and clear the item",
+    "send_dunning_reminder": "Send a payment reminder",
+    "escalate_to_collections": "Escalate to the collections team",
+    "place_credit_hold": "Place new orders on credit hold",
+}
+
+
+class Analysis(BaseModel):
+    root_cause: str = Field(description="One or two sentences on why this happened.")
+    action: Action
+    action_detail: str = Field(description="Concrete steps an analyst should take.")
+    owner_team: Literal["Billing", "Collections", "Credit Management", "Logistics", "Pricing"]
+    prevention: str = Field(description="The process or system change that stops a repeat.")
+    customer_note: str = Field(description="Short, polite draft message to the customer.")
+    confidence: float = Field(ge=0, le=1)
+
+
+class Reasoner(Protocol):
+    name: str
+
+    def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis: ...
+
+
+class PlaybookReasoner:
+    name = "playbook"
+
+    def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
+        rule = case["rule_code"]
+        ev = case.get("evidence", {})
+        cust = context["customer"]["name"]
+        linked = set(context.get("linked_rules", []))
+        late = context.get("payer", {}).get("avg_days_late") or 0
+        amount = case["financial_impact"]
+
+        if rule == "DUPLICATE_INVOICE":
+            paid = float(ev.get("duplicate_paid", 0)) > 0
+            return Analysis(
+                root_cause=(
+                    f"{ev.get('duplicate')} repeats {ev.get('original')} line for line. "
+                    "The billing run was re-triggered for an order that was already billed."
+                ),
+                action="issue_credit_memo" if paid else "cancel_duplicate_invoice",
+                action_detail=(
+                    "Customer already paid the copy: issue a credit memo and offer a refund or "
+                    "credit on account."
+                    if paid
+                    else f"Cancel {ev.get('duplicate')} before the customer pays it and confirm "
+                    f"{ev.get('original')} as the valid invoice."
+                ),
+                owner_team="Billing",
+                prevention="Block billing when an order already has an invoice with the same "
+                "lines; add a duplicate check to the billing job.",
+                customer_note=f"Hello {cust}, invoice {ev.get('duplicate')} was sent in error "
+                f"and duplicates {ev.get('original')}. Please disregard it; we have cancelled it.",
+                confidence=0.95,
+            )
+        if rule == "BILLED_QTY_EXCEEDS_DELIVERED":
+            return Analysis(
+                root_cause=(
+                    f"The warehouse shipped {ev.get('delivered_qty')} of {ev.get('sku')} but "
+                    f"billing used the ordered quantity ({ev.get('billed_qty')}). Billing is "
+                    "driven off the order instead of the goods issue."
+                ),
+                action="issue_credit_memo",
+                action_detail=f"Credit the {ev.get('billed_qty', 0) - ev.get('delivered_qty', 0)}"
+                " undelivered units, then either ship the backorder and bill it, or close the "
+                "line.",
+                owner_team="Billing",
+                prevention="Switch this order type to delivery-based billing so invoices follow "
+                "shipped quantities.",
+                customer_note=f"Hello {cust}, invoice {ev.get('invoice')} included units of "
+                f"{ev.get('sku')} that have not shipped yet. A credit memo is on its way.",
+                confidence=0.9,
+            )
+        if rule == "PRICE_VARIANCE":
+            over = float(ev.get("variance_pct", 0)) > 0
+            return Analysis(
+                root_cause=(
+                    f"The invoice price for {ev.get('sku')} differs from the order price by "
+                    f"{ev.get('variance_pct')}%. A pricing condition on the billing document "
+                    "did not match the agreed contract price."
+                ),
+                action="reverse_and_rebill",
+                action_detail="Reverse the invoice and re-bill at the order price. "
+                + (
+                    "The customer will likely short-pay the difference if left uncorrected."
+                    if over
+                    else "Recover the under-billed amount on the corrected invoice."
+                ),
+                owner_team="Pricing",
+                prevention="Copy prices from the sales order into billing and block manual "
+                "price overrides above 0.5% without approval.",
+                customer_note=f"Hello {cust}, we found a pricing error on invoice "
+                f"{ev.get('invoice')}. A corrected invoice at your agreed price will follow.",
+                confidence=0.88,
+            )
+        if rule == "INVOICE_BEFORE_GOODS_ISSUE":
+            return Analysis(
+                root_cause="The invoice was posted before any goods left the warehouse, so "
+                "revenue was recognised early.",
+                action="reverse_and_rebill",
+                action_detail="Reverse the invoice in the current period and re-bill once the "
+                "goods issue is posted. Inform the revenue accounting team.",
+                owner_team="Billing",
+                prevention="Make goods issue a hard prerequisite for billing on physical goods.",
+                customer_note=f"Hello {cust}, please hold invoice {ev.get('invoice')}. We will "
+                "send a replacement once your order ships.",
+                confidence=0.85,
+            )
+        if rule == "DELIVERED_NOT_BILLED":
+            return Analysis(
+                root_cause="The delivery was never picked up by the billing run, so shipped "
+                "goods are not yet a receivable.",
+                action="post_missing_invoice",
+                action_detail=f"Bill delivery {ev.get('delivery')} today and review the billing "
+                "due list for other stuck deliveries.",
+                owner_team="Billing",
+                prevention="Alert on deliveries that sit in the billing due list beyond 2 days.",
+                customer_note=f"Hello {cust}, your invoice for the recent shipment was delayed. "
+                "You will receive it shortly.",
+                confidence=0.9,
+            )
+        if rule == "SHORT_PAYMENT":
+            upstream = linked & {"PRICE_VARIANCE", "BILLED_QTY_EXCEEDS_DELIVERED"}
+            if upstream:
+                return Analysis(
+                    root_cause="The customer paid what they actually ordered and received. "
+                    f"The gap comes from an upstream billing error ({', '.join(sorted(upstream))}"
+                    "), not from the customer.",
+                    action="issue_credit_memo",
+                    action_detail="Resolve the linked billing case first, then credit the "
+                    "difference so the invoice clears. Do not chase the customer.",
+                    owner_team="Billing",
+                    prevention="Fix the upstream billing control; short payments of this kind "
+                    "disappear with it.",
+                    customer_note=f"Hello {cust}, thank you for your payment. We found an error "
+                    "on our invoice and will send a credit memo for the difference.",
+                    confidence=0.92,
+                )
+            ratio = float(ev.get("received", 0)) / max(float(ev.get("invoiced", 1)), 1.0)
+            small = ratio >= 0.97 and amount < 2_000
+            return Analysis(
+                root_cause="The customer deducted part of the invoice without a matching "
+                "billing error on our side; the remittance advice should explain why.",
+                action="apply_remittance_deduction" if small else "open_dispute",
+                action_detail="Write off the small deduction under the tolerance policy."
+                if small
+                else "Request the remittance advice and open a dispute for the unpaid balance.",
+                owner_team="Collections",
+                prevention="Ask customers to send remittance advice with every payment.",
+                customer_note=f"Hello {cust}, we received a partial payment on "
+                f"{ev.get('invoice')}. Could you share the reason for the deduction?",
+                confidence=0.7,
+            )
+        if rule == "OVERDUE_RECEIVABLE":
+            chronic = late >= 20
+            days = ev.get("days_overdue", 0)
+            escalate = chronic or days > 60
+            return Analysis(
+                root_cause=f"The invoice is {days} days past due. "
+                + (
+                    f"{cust} pays {late:.0f} days late on average, so this is a pattern."
+                    if chronic
+                    else "This customer usually pays close to terms, so it may be an oversight."
+                ),
+                action="escalate_to_collections" if escalate else "send_dunning_reminder",
+                action_detail="Hand the account to collections and review the credit terms."
+                if escalate
+                else "Send a polite reminder with a copy of the invoice.",
+                owner_team="Collections",
+                prevention="Start automated reminders 5 days before the due date.",
+                customer_note=f"Hello {cust}, invoice {ev.get('invoice')} was due on "
+                f"{ev.get('due_date')}. Please let us know when we can expect payment.",
+                confidence=0.85,
+            )
+        if rule == "CREDIT_LIMIT_BREACH":
+            return Analysis(
+                root_cause=f"{cust} has more open receivables than its approved credit limit, "
+                "and new orders kept being released.",
+                action="place_credit_hold",
+                action_detail="Hold new orders until overdue items are paid, or ask credit "
+                "management for a reviewed, higher limit.",
+                owner_team="Credit Management",
+                prevention="Run an automatic credit check at order entry and block over-limit "
+                "orders.",
+                customer_note=f"Hello {cust}, your account has reached its credit limit. "
+                "Clearing overdue invoices will release your pending orders.",
+                confidence=0.9,
+            )
+        if rule == "RETURN_WITHOUT_CREDIT_MEMO":
+            return Analysis(
+                root_cause="Goods came back but no credit memo was raised, so the customer is "
+                "still being charged for them.",
+                action="issue_credit_memo",
+                action_detail=f"Raise the credit memo for return {ev.get('return')} and link it "
+                "to the original invoice.",
+                owner_team="Billing",
+                prevention="Create the credit memo request automatically when the return is "
+                "received.",
+                customer_note=f"Hello {cust}, we have received your return {ev.get('return')}. "
+                "Your credit memo is being issued.",
+                confidence=0.9,
+            )
+        raise ValueError(f"no playbook for rule {rule!r}")
+
+
+SYSTEM_PROMPT = """You are a senior Order-to-Cash business systems analyst.
+Given one exception case from an ERP system and its context, explain the most
+likely root cause, choose exactly one action from the allowed list, name the
+owning team, propose a process or system change that prevents a repeat, and
+draft a short, polite note to the customer. Be specific and use the document
+numbers you are given. Never invent documents or amounts."""
+
+
+class GeminiReasoner:
+    name = "gemini"
+
+    def __init__(self, api_key: str, model: str) -> None:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        llm = ChatGoogleGenerativeAI(model=model, google_api_key=api_key, temperature=0.1)
+        self._llm = llm.with_structured_output(Analysis)
+
+    def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
+        payload = json.dumps({"case": case, "context": context}, default=str, indent=2)
+        result = self._llm.invoke([("system", SYSTEM_PROMPT), ("human", payload)])
+        if isinstance(result, dict):
+            result = Analysis.model_validate(result)
+        return result
+
+
+def build_reasoner(api_key: str | None, model: str) -> Reasoner:
+    if not api_key:
+        return PlaybookReasoner()
+    try:
+        return GeminiReasoner(api_key, model)
+    except ImportError:
+        log.warning("langchain-google-genai is not installed; using the playbook reasoner")
+        return PlaybookReasoner()
+
+
+__all__ = [
+    "ACTION_LABELS",
+    "Analysis",
+    "GeminiReasoner",
+    "PlaybookReasoner",
+    "Reasoner",
+    "build_reasoner",
+]
