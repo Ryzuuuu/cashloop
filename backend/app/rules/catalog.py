@@ -179,7 +179,7 @@ def invoice_before_goods_issue(ledger: Ledger) -> Iterator[Finding]:
             continue
         shipped = min((d.shipped_at for d in order.deliveries), default=None)
         for inv in _originals(order):
-            if shipped is None or inv.issued_at < shipped:
+            if shipped is None or inv.issued_at.date() < shipped.date():
                 gap = (shipped - inv.issued_at).days if shipped else None
                 yield Finding(
                     rule_code="INVOICE_BEFORE_GOODS_ISSUE",
