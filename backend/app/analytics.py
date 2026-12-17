@@ -355,8 +355,8 @@ def process_mermaid(process: dict[str, Any], min_share: float = 0.02) -> str:
         if e["source"] == bottleneck.get("source") and e["target"] == bottleneck.get("target"):
             styled.append(link)
     for idx in styled:
-        lines.append(f"    linkStyle {idx} stroke:#dc2626,stroke-width:3px")
-    lines.append("    classDef default fill:#f8fafc,stroke:#334155,color:#0f172a")
+        lines.append(f"    linkStyle {idx} stroke:#ff5c35,stroke-width:3px")
+    lines.append("    classDef default fill:#fbf8f2,stroke:#1f1b16,color:#1f1b16")
     return "\n".join(lines)
 
 
