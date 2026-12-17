@@ -1,1 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f172a"/><path d="M21 11.5a7 7 0 1 0 0 9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#312e81"/>
+      <stop offset="0.55" stop-color="#6d28d9"/>
+      <stop offset="1" stop-color="#0891b2"/>
+    </linearGradient>
+    <radialGradient id="coin" cx="30" cy="30" r="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fef9c3"/>
+      <stop offset="0.6" stop-color="#facc15"/>
+      <stop offset="1" stop-color="#d97706"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="32" cy="32" r="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fde68a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fde68a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <!-- the order-to-cash cycle -->
+  <path d="M43.49 22.36 A15 15 0 1 1 22.36 20.51" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M27.2 16.4 L19.2 16.6 L24.4 24.5 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- order, ship, bill -->
+  <g fill="#ffffff">
+    <circle cx="43.49" cy="22.36" r="3.6"/>
+    <circle cx="43.49" cy="41.64" r="3.6"/>
+    <circle cx="22.36" cy="43.49" r="3.6"/>
+  </g>
+  <g fill="#6d28d9">
+    <circle cx="43.49" cy="22.36" r="1.5"/>
+    <circle cx="43.49" cy="41.64" r="1.5"/>
+    <circle cx="22.36" cy="43.49" r="1.5"/>
+  </g>
+  <!-- cash at the centre -->
+  <circle cx="32" cy="32" r="12" fill="url(#glow)"/>
+  <circle cx="32" cy="32" r="5.6" fill="url(#coin)"/>
+  <circle cx="32" cy="32" r="3.4" fill="none" stroke="#b45309" stroke-opacity="0.45" stroke-width="0.9"/>
+</svg>
