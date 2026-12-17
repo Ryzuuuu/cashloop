@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     as_of: date | None = None  # freeze "today" for reproducible demos and tests
 
     # Governance: anything at or above this value needs a human sign-off
-    approval_threshold: Decimal = Decimal("5000.00")
+    approval_threshold: Decimal = Decimal("25000.00")
 
     # Optional LLM. Without a key the deterministic playbook reasoner is used.
     gemini_api_key: str | None = None

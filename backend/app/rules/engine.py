@@ -62,11 +62,11 @@ def rule(code: str, *, name: str, stage: str, requirement: str, rationale: str):
 
 def severity_for(impact: Decimal, floor: str = "low") -> str:
     """Grade a finding by money at risk, never below the rule's floor."""
-    if impact >= 100_000:
+    if impact >= 250_000:
         grade = "critical"
-    elif impact >= 20_000:
+    elif impact >= 50_000:
         grade = "high"
-    elif impact >= 2_000:
+    elif impact >= 5_000:
         grade = "medium"
     else:
         grade = "low"
