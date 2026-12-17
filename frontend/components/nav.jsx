@@ -3,6 +3,7 @@
 import { FileText, GitBranch, LayoutDashboard, ListChecks, Workflow } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Logo } from "@/components/ui";
 
 const LINKS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -17,9 +18,7 @@ export function Nav() {
   return (
     <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-line bg-surface px-4 py-6">
       <Link href="/" className="mb-8 flex items-center gap-2.5 px-2">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-sm font-bold text-white">
-          C
-        </span>
+        <Logo size={34} />
         <span>
           <span className="block text-sm font-semibold leading-tight">Cashloop</span>
           <span className="block text-xs text-muted">Order-to-Cash intelligence</span>

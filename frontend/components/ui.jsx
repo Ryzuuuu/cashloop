@@ -108,3 +108,63 @@ export function Button({ children, onClick, variant = "primary", disabled, type 
     </button>
   );
 }
+
+// The Cashloop mark: a loop through order, ship and bill that closes on cash.
+export function Logo({ size = 32 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="cl-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#312e81" />
+          <stop offset="0.55" stopColor="#6d28d9" />
+          <stop offset="1" stopColor="#0891b2" />
+        </linearGradient>
+        <radialGradient id="cl-coin" cx="30" cy="30" r="8" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fef9c3" />
+          <stop offset="0.6" stopColor="#facc15" />
+          <stop offset="1" stopColor="#d97706" />
+        </radialGradient>
+        <radialGradient id="cl-glow" cx="32" cy="32" r="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fde68a" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#fde68a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill="url(#cl-bg)" />
+      <path
+        d="M43.49 22.36 A15 15 0 1 1 22.36 20.51"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M27.2 16.4 L19.2 16.6 L24.4 24.5 Z"
+        fill="#fff"
+        stroke="#fff"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      {[
+        [43.49, 22.36],
+        [43.49, 41.64],
+        [22.36, 43.49],
+      ].map(([x, y]) => (
+        <g key={x + y}>
+          <circle cx={x} cy={y} r="3.6" fill="#fff" />
+          <circle cx={x} cy={y} r="1.5" fill="#6d28d9" />
+        </g>
+      ))}
+      <circle cx="32" cy="32" r="12" fill="url(#cl-glow)" />
+      <circle cx="32" cy="32" r="5.6" fill="url(#cl-coin)" />
+      <circle
+        cx="32"
+        cy="32"
+        r="3.4"
+        fill="none"
+        stroke="#b45309"
+        strokeOpacity="0.45"
+        strokeWidth="0.9"
+      />
+    </svg>
+  );
+}
