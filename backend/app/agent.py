@@ -283,14 +283,14 @@ class GeminiReasoner:
 
         # One retry and a timeout: a slow model must never keep an analyst waiting.
         # Low thinking keeps a triage well inside the timeout; at the default (high)
-        # level Gemini overran the 30 s server deadline and answered 504.
+        # level Gemini overran its server deadline and answered 504.
         llm = ChatGoogleGenerativeAI(
             model=model,
             google_api_key=api_key,
             temperature=0.1,
             reasoning_effort="low",
             max_retries=1,
-            timeout=30,
+            timeout=60,
         )
         self._llm = llm.with_structured_output(Analysis)
 
