@@ -24,6 +24,11 @@ RETURNED = "Return Received"
 CREDITED = "Credit Memo Issued"
 
 ACTIVITIES = [ORDER_CREATED, SHIPPED, DELIVERED, INVOICED, PAID, RETURNED, CREDITED]
+REGION_STAGES = (
+    ("Order to ship", ORDER_CREATED, SHIPPED),
+    ("Ship to invoice", SHIPPED, INVOICED),
+    ("Invoice to cash", INVOICED, PAID),
+)
 _RANK = {a: i for i, a in enumerate(ACTIVITIES)}
 
 # The designed process. Billing may legitimately happen before or after proof of delivery.
@@ -101,11 +106,7 @@ def mine(ledger: Ledger, top_variants: int = 8) -> dict:
         for e in events:
             firsts.setdefault(e.activity, e.at)
         region = order.customer.region
-        for label, a, b in (
-            ("Order to ship", ORDER_CREATED, SHIPPED),
-            ("Ship to invoice", SHIPPED, INVOICED),
-            ("Invoice to cash", INVOICED, PAID),
-        ):
+        for label, a, b in REGION_STAGES:
             if a in firsts and b in firsts:
                 region_stage[region][label].append(_hours(firsts[a], firsts[b]) / 24)
 
@@ -130,7 +131,6 @@ def mine(ledger: Ledger, top_variants: int = 8) -> dict:
             "target": b,
             "cases": len(hours),
             "median_hours": round(median(hours), 1),
-            "mean_hours": round(mean(hours), 1),
             "p90_hours": round(_p90(hours), 1),
         }
         for (a, b), hours in durations.items()
@@ -151,7 +151,19 @@ def mine(ledger: Ledger, top_variants: int = 8) -> dict:
     conformant = sum(1 for t in completed if is_conformant(t))
 
     activity_counts = Counter(a for t in traces.values() for a in t)
-    nodes = [{"id": a, "cases": activity_counts.get(a, 0)} for a in ACTIVITIES]
+    # Where each activity usually sits in a trace; the UI lays the map out from this.
+    positions: dict[str, list[int]] = defaultdict(list)
+    for t in traces.values():
+        for a in dict.fromkeys(t):
+            positions[a].append(t.index(a))
+    nodes = [
+        {
+            "id": a,
+            "cases": activity_counts.get(a, 0),
+            "position": round(mean(positions[a]), 2) if positions[a] else None,
+        }
+        for a in ACTIVITIES
+    ]
 
     by_region = [
         {
@@ -162,7 +174,7 @@ def mine(ledger: Ledger, top_variants: int = 8) -> dict:
     ]
 
     return {
-        "regional_hotspot": _hotspot(region_stage),
+        "regional_hotspot": _hotspot(region_stage, min_orders=max(5, total // 50)),
         "cases": len(traces),
         "completed_cases": len(completed),
         "variant_count": len(counts),
@@ -171,22 +183,27 @@ def mine(ledger: Ledger, top_variants: int = 8) -> dict:
         "nodes": nodes,
         "edges": edges,
         "bottleneck": bottleneck,
+        "region_stages": [label for label, _, _ in REGION_STAGES],
         "stage_days_by_region": by_region,
     }
 
 
-def _hotspot(region_stage: dict[str, dict[str, list[float]]]) -> dict | None:
-    """The region and stage that run slowest relative to the rest of the business."""
+def _hotspot(region_stage: dict[str, dict[str, list[float]]], min_orders: int) -> dict | None:
+    """The region and stage that run slowest relative to the rest of the business.
+
+    Regions with fewer than `min_orders` observations are skipped: one slow order
+    in a tiny region is noise, not a hotspot.
+    """
     best = None
     stages = {label for stages in region_stage.values() for label in stages}
-    for label in stages:
+    for label in sorted(stages):
         everyone = [v for stages in region_stage.values() for v in stages.get(label, [])]
         if not everyone:
             continue
         baseline = median(everyone)
         for region, stages in region_stage.items():
             vals = stages.get(label)
-            if not vals or baseline <= 0:
+            if len(vals or ()) < min_orders or baseline <= 0:
                 continue
             ratio = median(vals) / baseline
             if best is None or ratio > best["ratio"]:
