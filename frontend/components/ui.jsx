@@ -33,7 +33,7 @@ export function Stat({ label, value, note, tone = "neutral" }) {
   return (
     <div className="rounded-md border border-line bg-surface px-5 py-4">
       <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted">{label}</div>
-      <div className="mt-2 font-serif text-[2.1rem] leading-none tracking-tight text-ink">
+      <div className="mt-2.5 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-ink">
         {value}
       </div>
       {note && <div className={`mt-2 text-xs ${noteColor}`}>{note}</div>}
@@ -81,12 +81,24 @@ export function Loading({ label = "Loading" }) {
   );
 }
 
-export function ErrorNote({ message }) {
+// `error` is what useApi/api threw: an ApiError (the API answered) or a network error.
+export function ErrorNote({ error, onRetry }) {
+  const missing = error?.status === 404;
   return (
-    <div className="rounded-md border border-accent bg-surface p-4 text-sm text-bad">
-      Could not reach the API: {message}. Is the backend running on port 8000?
+    <div className="rounded-md border border-accent bg-surface p-4 text-sm">
+      <div className="font-medium text-bad">{missing ? "Not found" : "Something went wrong"}</div>
+      <p className="mt-1 text-muted">{error?.message ?? String(error)}</p>
+      {onRetry && !missing && (
+        <button onClick={onRetry} className="mt-2 text-sm font-medium underline underline-offset-2">
+          Try again
+        </button>
+      )}
     </div>
   );
+}
+
+export function Empty({ children }) {
+  return <p className="px-4 py-12 text-center text-sm italic text-muted">{children}</p>;
 }
 
 export function Button({ children, onClick, variant = "primary", disabled, type = "button" }) {
