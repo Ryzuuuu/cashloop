@@ -4,7 +4,7 @@
 
 <p align="center"><a href="https://github.com/Ryzuuuu/cashloop/actions/workflows/ci.yml"><img src="https://github.com/Ryzuuuu/cashloop/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
 
-<p align="center"><b><a href="https://cashloop-o2c.vercel.app">Live demo: cashloop-o2c.vercel.app</a></b> · <a href="https://cashloop-api.vercel.app/docs">API docs</a></p>
+<p align="center"><b><a href="https://cashloop-o2c.vercel.app">Live demo: cashloop-o2c.vercel.app</a></b> · <a href="https://cashloop-api.vercel.app/docs">API docs</a> · <a href="docs/BRD.md">Requirements</a> · <a href="docs/cashloop_o2c_analytics.xlsx">Excel workbook</a></p>
 
 **Order-to-Cash process intelligence.** Cashloop reads the documents an ERP system produces across the
 Order-to-Cash cycle (sales orders, deliveries, invoices, payments, returns), finds where they disagree,
@@ -30,6 +30,8 @@ catches them at the source and explains them.
 | **AI triage** | A LangGraph workflow proposes a root cause, an action, an owner and a prevention step. A deterministic policy guard decides whether a human must approve |
 | **Audit trail** | Every detection, triage and decision is recorded, append-only |
 | **Requirements doc** | A business requirements document, with a mined as-is process map, generated from the live system |
+| **Excel workbook** | [`docs/cashloop_o2c_analytics.xlsx`](docs/cashloop_o2c_analytics.xlsx): formula-driven DSO, AR aging, on-time delivery by region and exceptions by control, for all 600 orders |
+| **Analyst documents** | A written [BRD](docs/BRD.md) with swimlane process flows, a 20-case [UAT script](docs/UAT.md) and an [SAP S/4HANA mapping](docs/ERP_MAPPING.md) |
 
 ![Exceptions workbench](docs/screenshots/exceptions.png)
 ![Process mining](docs/screenshots/process.png)
