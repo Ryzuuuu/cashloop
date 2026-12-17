@@ -104,8 +104,8 @@ npm run dev
 ```
 
 To use Gemini for triage, set `CASHLOOP_GEMINI_API_KEY`; without it the playbook reasoner runs.
-The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`. If Google reports it
-overloaded, `gemini-3.5-flash-lite` answers instead (`CASHLOOP_GEMINI_FALLBACK_MODEL`).
+The fast `gemini-3.5-flash-lite` answers first (`CASHLOOP_GEMINI_MODEL`). If it fails, `gemini-3.8-flash`
+with low thinking is tried (`CASHLOOP_GEMINI_FALLBACK_MODEL`), then the playbook.
 
 ## Deployment
 

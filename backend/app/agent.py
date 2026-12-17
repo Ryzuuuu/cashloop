@@ -292,12 +292,11 @@ class GeminiReasoner:
             )
             return llm.with_structured_output(Analysis)
 
-        # Low thinking keeps the main model inside its deadline. When Google reports it
-        # overloaded or slow, a lighter model answers instead, and only if both fail does
-        # the caller fall back to the playbook. An analyst never waits more than ~45 s.
-        self._models = [(model, chat(model, 25, reasoning_effort="low"))]
+        # A fast model answers first; a larger one with low thinking is tried if it fails,
+        # and only if both fail does the caller fall back to the playbook.
+        self._models = [(model, chat(model, 20))]
         if fallback_model:
-            self._models.append((fallback_model, chat(fallback_model, 20)))
+            self._models.append((fallback_model, chat(fallback_model, 25, reasoning_effort="low")))
 
     def analyze(self, case: dict[str, Any], context: dict[str, Any]) -> Analysis:
         payload = json.dumps({"case": case, "context": context}, default=str, indent=2)

@@ -34,8 +34,8 @@ class Settings(BaseSettings):
 
     # Optional LLM. Without a key the deterministic playbook reasoner is used.
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-3.8-flash"
-    gemini_fallback_model: str | None = "gemini-3.5-flash-lite"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_model: str | None = "gemini-3.8-flash"
 
     @field_validator("database_url")
     @classmethod
