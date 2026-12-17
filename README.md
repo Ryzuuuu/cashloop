@@ -99,9 +99,9 @@ The model defaults to `gemini-3.8-flash`; change it with `CASHLOOP_GEMINI_MODEL`
 
 The live demo runs on Vercel as two projects from this repository: `frontend/` (Next.js) and
 `backend/` (FastAPI as a serverless function, entry point `backend/index.py`). Every push to `main`
-redeploys both. The API seeds its synthetic data on first start. It reads `DATABASE_URL` as set by
-hosted Postgres providers such as Neon; without one it uses SQLite in the function's temporary
-storage, so approvals reset when the function restarts.
+redeploys both. Data lives in a Neon Postgres database, and the API functions run in the same
+region (Singapore, the closest to India), so each request's queries stay local. The API seeds its
+synthetic data on first start and reads `DATABASE_URL` as set by hosted Postgres providers.
 
 ## Tests
 
