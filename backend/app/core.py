@@ -7,6 +7,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
@@ -16,7 +17,11 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CASHLOOP_", env_file=".env", extra="ignore")
 
-    database_url: str = "sqlite:///./cashloop.db"
+    # Hosted Postgres providers (Neon, Supabase, Vercel) set a plain DATABASE_URL.
+    database_url: str = Field(
+        "sqlite:///./cashloop.db",
+        validation_alias=AliasChoices("CASHLOOP_DATABASE_URL", "DATABASE_URL"),
+    )
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Synthetic ERP data
@@ -30,6 +35,15 @@ class Settings(BaseSettings):
     # Optional LLM. Without a key the deterministic playbook reasoner is used.
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg(cls, url: str) -> str:
+        """Providers hand out postgres:// URLs; SQLAlchemy needs the psycopg 3 driver named."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
 
     def today(self) -> date:
         return self.as_of or date.today()

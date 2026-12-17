@@ -1,0 +1,6 @@
+tests/
+*.egg-info/
+__pycache__/
+.env
+*.db
+Dockerfile

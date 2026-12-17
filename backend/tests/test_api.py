@@ -141,3 +141,20 @@ def test_meta_describes_filters_and_policy(client):
     assert meta["severities"][0] == "critical"
     assert set(meta["stages"]) >= {c["stage"] for c in client.get("/api/cases").json()["items"]}
     assert meta["reasoner"] == "playbook"
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("postgres://u:p@h/db?sslmode=require", "postgresql+psycopg://u:p@h/db?sslmode=require"),
+        ("postgresql://u:p@h/db", "postgresql+psycopg://u:p@h/db"),
+        ("postgresql+psycopg://u:p@h/db", "postgresql+psycopg://u:p@h/db"),
+        ("sqlite:///./x.db", "sqlite:///./x.db"),
+    ],
+)
+def test_provider_database_urls_use_psycopg(monkeypatch, given, expected):
+    from app.core import Settings
+
+    monkeypatch.delenv("CASHLOOP_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", given)
+    assert Settings(_env_file=None).database_url == expected
