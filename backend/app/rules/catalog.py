@@ -357,4 +357,3 @@ def return_without_credit_memo(ledger: Ledger) -> Iterator[Finding]:
                     evidence={"return": ret.id, "reason": ret.reason, "days_open": age},
                     min_severity="medium",
                 )
-
